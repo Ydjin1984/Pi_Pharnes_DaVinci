@@ -5,7 +5,8 @@
 .DESCRIPTION
     1) ставит новую версию pi (npm install -g {installSpec});
     2) заново применяет русское меню слэш-команд;
-    3) обновляет расширение веб-поиска из репозитория сборки.
+    3) обновляет расширение веб-поиска из репозитория сборки;
+    4) обновляет пункты "Скопировать полный/относительный путь" в меню Проводника.
 
     Параметры подставляет сам pi:
       {installSpec} = @earendil-works/pi-coding-agent@<версия>
@@ -125,6 +126,38 @@ try {
 } catch {
     Write-Warn2 ('не удалось обновить websearch.ts: ' + $_.Exception.Message)
     Write-Note 'оставлен текущий файл'
+}
+
+# --- 4. Копирование пути ---------------------------------------------------
+Write-Host ''
+Write-Host '== 4. Копирование пути ==' -ForegroundColor Cyan
+if ($env:OS -ne 'Windows_NT') {
+    Write-Ok 'пропущено (только Windows)'
+}
+else {
+    $cpDir = Join-Path $env:LOCALAPPDATA 'CopyPath'
+    $cpTemp = Join-Path $env:TEMP ('pi-copypath-' + [guid]::NewGuid().ToString('N'))
+    $cpFiles = @('copy-path.ps1', 'launch.vbs', 'install-copy-path.ps1', 'uninstall-copy-path.ps1')
+    try {
+        New-Item -ItemType Directory -Path $cpTemp -Force | Out-Null
+        foreach ($name in $cpFiles) {
+            $url = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/payload/extras/copy-path/' + $name
+            Invoke-WebRequest -Uri $url -OutFile (Join-Path $cpTemp $name) -UseBasicParsing
+        }
+        & (Join-Path $cpTemp 'install-copy-path.ps1') -Quiet
+        if (Test-Path -LiteralPath $cpDir) {
+            Write-Ok 'пункты меню обновлены'
+        } else {
+            Write-Warn2 ('каталог не создан: ' + $cpDir)
+        }
+    }
+    catch {
+        Write-Warn2 ('не удалось обновить пункты меню: ' + $_.Exception.Message)
+        Write-Note 'оставлена текущая версия; повторная установка: install-copy-path.ps1'
+    }
+    finally {
+        Remove-Item -LiteralPath $cpTemp -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 Write-Host ''

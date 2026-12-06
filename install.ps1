@@ -17,6 +17,9 @@
     Не трогать mcp.json, system-prompt.md и AGENTS.md.
 .PARAMETER NoHook
     Не прописывать selfUpdateCommand в settings.json.
+.PARAMETER NoCopyPath
+    Не добавлять в контекстное меню Проводника пункты
+    "Скопировать полный путь" / "Скопировать относительный путь".
 .PARAMETER DryRun
     Показать шаги без изменений.
 .EXAMPLE
@@ -31,7 +34,8 @@ param(
     [switch]$SkipPi,
     [switch]$DryRun,
     [switch]$NoConfig,
-    [switch]$NoHook
+    [switch]$NoHook,
+    [switch]$NoCopyPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -135,12 +139,16 @@ if ($DryRun) {
     if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\websearch.ts') + " -> " + (Join-Path $extDir 'websearch.ts')) }
     else      { Write-Dry 'скопировать payload/extensions/websearch.ts в ~/.pi/agent/extensions/' }
     Write-Step 5 'Инструменты сборки'
-    Write-Dry 'скопировать pi-ru-commands.mjs и pi-self-update.ps1 в ~/.pi/agent/scripts/'
+    Write-Dry 'скопировать pi-ru-commands.mjs, pi-self-update.ps1 и check-integrity.mjs в ~/.pi/agent/scripts/'
     Write-Step 6 'Конфигурация'
     if ($src) { Write-Dry ("node " + (Join-Path $src 'payload\scripts\pi-configure.mjs') + " --templates " + (Join-Path $src 'payload\config')) }
     else      { Write-Dry 'node payload/scripts/pi-configure.mjs --templates payload/config' }
     Write-Step 7 'Русское меню'
     Write-Dry 'node ~/.pi/agent/scripts/pi-ru-commands.mjs'
+    Write-Step 8 'Копирование пути в меню Проводника'
+    if ($src) { Write-Dry ("powershell -File " + (Join-Path $src 'payload\extras\copy-path\install-copy-path.ps1')) }
+    else      { Write-Dry 'install-copy-path.ps1 из архива GitHub' }
+    Write-Note 'пункты меню пишутся в HKCU, права администратора не нужны'
     Write-Host ''
     Write-Host '  Режим -DryRun: ничего не изменено.' -ForegroundColor Yellow
     return
@@ -230,8 +238,35 @@ if ($LASTEXITCODE -ne 0) {
     Write-Ok 'меню по / переведено'
 }
 
-# --- 8. Подсказка по модели ------------------------------------------------
-Write-Step 8 'Модель'
+# --- 8. Копирование пути в контекстное меню --------------------------------
+Write-Step 8 'Копирование пути в меню Проводника'
+if ($NoCopyPath) {
+    Write-Ok 'пропущено (-NoCopyPath)'
+}
+elseif ($env:OS -ne 'Windows_NT') {
+    Write-Ok 'пропущено (только Windows)'
+}
+else {
+    $cpDir = Join-Path $src 'payload\extras\copy-path'
+    $cpInstaller = Join-Path $cpDir 'install-copy-path.ps1'
+    if (-not (Test-Path $cpInstaller)) {
+        Write-Warn2 'не найден payload\extras\copy-path — пропущено'
+    }
+    else {
+        try {
+            & $cpInstaller -Quiet
+            Write-Ok 'два пункта добавлены в меню файлов'
+            Write-Note 'ПКМ по файлу: "Скопировать полный путь" / "Скопировать относительный путь"'
+        }
+        catch {
+            Write-Warn2 ('не удалось добавить пункты меню: ' + $_.Exception.Message)
+            Write-Note ('запустите вручную: powershell -ExecutionPolicy Bypass -File "' + $cpInstaller + '"')
+        }
+    }
+}
+
+# --- 9. Подсказка по модели ------------------------------------------------
+Write-Step 9 'Модель'
 $modelsFile = Join-Path $agentDir 'models.json'
 if (Test-Path $modelsFile) {
     Write-Ok 'models.json уже есть — не трогаю'
@@ -240,8 +275,8 @@ if (Test-Path $modelsFile) {
     Write-Note 'пример локального провайдера: config/models.example.json'
 }
 
-# --- 9. Проверка -----------------------------------------------------------
-Write-Step 9 'Проверка'
+# --- 10. Проверка ----------------------------------------------------------
+Write-Step 10 'Проверка'
 try {
     $finalVersion = ((& pi --version) 2>$null | Out-String).Trim()
     if ($finalVersion) { Write-Ok "pi $finalVersion" } else { Write-Warn2 'pi не отвечает на --version' }
@@ -259,4 +294,7 @@ Write-Host '  Готово!' -ForegroundColor Green
 Write-Host '  Запустите: pi' -ForegroundColor White
 Write-Host '  В pi нажмите "/" — меню на русском.' -ForegroundColor DarkGray
 Write-Host '  Обновление: pi update  (или pi update --force)' -ForegroundColor DarkGray
+if (-not $NoCopyPath -and $env:OS -eq 'Windows_NT') {
+    Write-Host '  ПКМ по файлу — "Скопировать полный путь" и "Скопировать относительный путь".' -ForegroundColor DarkGray
+}
 Write-Host ''

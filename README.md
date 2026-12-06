@@ -1,7 +1,8 @@
 # Pi Pharnes DaVinci
 
 Русская сборка [pi](https://github.com/earendil-works/pi) — минималистичного AI-агента для терминала.
-Ставится одной командой: **pi + веб-поиск + Context7 + русское меню слэш-команд + `pi update`**.
+Ставится одной командой: **pi + веб-поиск + Context7 + русское меню слэш-команд + `pi update`
++ копирование пути в меню Проводника**.
 
 > pi — это harness: маленькое ядро (read / bash / edit / write) и всё остальное расширениями.
 > Эта сборка добавляет то, чего в нём нет «из коробки»: доступ в интернет, актуальную документацию
@@ -18,6 +19,7 @@
 | `payload/scripts/pi-configure.mjs` | Идемпотентная настройка: `selfUpdateCommand`, MCP `context7`, `system-prompt.md`, `AGENTS.md` |
 | `payload/scripts/pi-self-update.ps1` / `.sh` | То, что запускает `pi update`: ставит новую версию, заново переводит меню, обновляет веб-поиск |
 | `payload/scripts/check-integrity.mjs` | Проверка целостности пакета pi: все относительные импорты бандла разрешаются |
+| `payload/extras/copy-path/` | Два пункта в меню файлов Проводника: полный и относительный путь (Windows) |
 | `payload/config/` | Шаблоны: `mcp.json` (Context7), `system-prompt.md`, `AGENTS.md` (язык + правила поиска) |
 | `install.ps1` | Установщик для Windows |
 | `install.sh` | Установщик для Linux / macOS |
@@ -69,7 +71,9 @@ pi
    - создаёт `system-prompt.md` и `AGENTS.md`, если их нет — существующие **не трогает**;
    - прописывает `selfUpdateCommand` в `settings.json`, чтобы `pi update` возвращал перевод.
 6. **Применяет русификацию меню** — запускает `pi-ru-commands.mjs`, который правит описания команд в бандле pi.
-7. **Ничего не перезаписывает без нужды**: ваши `settings.json`, `models.json`, `auth.json`, `AGENTS.md` и сессии не трогаются.
+7. **Добавляет пункты «Скопировать полный путь» / «Скопировать относительный путь»** в контекстное меню
+   файлов Проводника (только Windows, только `HKCU` — без прав администратора). Подробнее — ниже.
+8. **Ничего не перезаписывает без нужды**: ваши `settings.json`, `models.json`, `auth.json`, `AGENTS.md` и сессии не трогаются.
 
 Проверить без изменений:
 
@@ -88,6 +92,7 @@ bash install.sh --dry-run
 | `-SkipPi` / `--skip-pi` | не ставить pi, только расширения и конфиги |
 | `-NoConfig` / `--no-config` | не трогать `mcp.json`, `system-prompt.md`, `AGENTS.md` |
 | `-NoHook` / `--no-hook` | не прописывать `selfUpdateCommand` |
+| `-NoCopyPath` | не добавлять пункты меню Проводника (только Windows) |
 | `-Force` / `--force` | переустановить pi и перезаписать расширение |
 
 ---
@@ -171,7 +176,8 @@ pi update --models   # обновить каталоги моделей
 1. ставит новую версию (`npm install -g {installSpec}`);
 2. заново применяет русское меню (`pi-ru-commands.mjs`);
 3. обновляет `websearch.ts` из этого репозитория (если файл изменился).
-4. проверяет целостность пакета (`check-integrity.mjs`): npm пишет файлы пофайлово, и оборванная установка оставляет бандл со ссылкой на недописанный чанк; если так — установка повторяется.
+4. проверяет целостность пакета (`check-integrity.mjs`): npm пишет файлы пофайлово, и оборванная установка оставляет бандл со ссылкой на недописанный чанк; если так — установка повторяется;
+5. обновляет пункты «Скопировать полный/относительный путь» из этого репозитория (Windows).
 
 На Linux/macOS в `selfUpdateCommand` прописывается `bash` и `pi-self-update.sh`.
 
@@ -233,6 +239,43 @@ node "$env:USERPROFILE\.pi\agent\scripts\pi-ru-commands.mjs" --restore # вер�
 Агент вызывает инструменты сам, когда нужны свежие данные. Чтобы он делал это чаще, установщик кладёт `AGENTS.md` с правилом:
 
 > Для актуальных фактов (версии, цены, новости, документация) используй `web_search` и `web_fetch`, не отвечай по памяти.
+
+---
+
+## Путь в два клика (Windows)
+
+Правый клик по файлу в Проводнике — в меню появляются два пункта:
+
+| Пункт | Что попадает в буфер |
+|---|---|
+| **Скопировать полный путь** | `C:\Users\you\project\src\main.ts` |
+| **Скопировать относительный путь** | `src\main.ts` — от корня git-репозитория, а вне git — от `%USERPROFILE%` |
+
+Относительный путь — ровно то, что удобно отдать агенту: он совпадает с тем,
+как файл виден из корня проекта. Полный путь нужен для терминала, конфигов и баг-репортов.
+
+Как устроено: клик → `wscript.exe` (скрытое окно, консоль не мигает) → `powershell.exe -STA`
+→ `copy-path.ps1` кладёт строку в буфер. Всё пишется в `HKCU` — **права администратора не нужны**,
+системные ключи не трогаются.
+
+- рабочие файлы: `%LOCALAPPDATA%\CopyPath`
+- журнал: `%LOCALAPPDATA%\CopyPath\copy-path.log`
+- ключи: `HKCU\Software\Classes\*\shell\CopyFullPath` и `...\CopyRelativePath`
+
+Проверить, что всё работает (реальные клики + чтение буфера):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File payload\extras\copy-path\selftest-copy-path.ps1
+```
+
+Убрать:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File payload\extras\copy-path\uninstall-copy-path.ps1
+```
+
+Подробности и ограничения — [payload/extras/copy-path/README.md](payload/extras/copy-path/README.md).
+На Linux и macOS шаг пропускается: там этого механизма нет.
 
 ---
 
@@ -303,6 +346,7 @@ pi работает с любым OpenAI-совместимым API. Приме�
 - Node.js **22.19+**
 - Windows 10/11, Linux или macOS
 - Интернет для установки (npm), работы веб-поиска и Context7
+- Пункты меню Проводника — только Windows (нужен `wscript.exe`, он есть в системе)
 
 ---
 
