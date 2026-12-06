@@ -29,6 +29,22 @@ else
   echo "   OK  пакет pi обновлён"
 fi
 
+# проверка целостности: npm пишет пакет пофайлово
+CHECK="$AGENT_DIR/scripts/check-integrity.mjs"
+if [ -f "$CHECK" ]; then
+  STATUS=0
+  node "$CHECK" || STATUS=$?
+  if [ "$STATUS" -ne 0 ] && [ "$SKIP_NPM" -eq 0 ]; then
+    echo "   !   пакет pi неполный — повторяю установку"
+    npm install -g "$SPEC" || true
+    STATUS=0
+    node "$CHECK" || STATUS=$?
+  fi
+  if [ "$STATUS" -ne 0 ]; then
+    echo "   !   пакет pi неполный: выполните npm install -g $SPEC --force" >&2
+  fi
+fi
+
 # 2. русское меню
 echo ""
 echo "== 2. Русское меню =="

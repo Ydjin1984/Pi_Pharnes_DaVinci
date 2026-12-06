@@ -17,6 +17,7 @@
 | `payload/scripts/pi-ru-commands.mjs` | Перевод меню по `/` на русский: 24 встроенные команды + `mcp` и `llama` |
 | `payload/scripts/pi-configure.mjs` | Идемпотентная настройка: `selfUpdateCommand`, MCP `context7`, `system-prompt.md`, `AGENTS.md` |
 | `payload/scripts/pi-self-update.ps1` / `.sh` | То, что запускает `pi update`: ставит новую версию, заново переводит меню, обновляет веб-поиск |
+| `payload/scripts/check-integrity.mjs` | Проверка целостности пакета pi: все относительные импорты бандла разрешаются |
 | `payload/config/` | Шаблоны: `mcp.json` (Context7), `system-prompt.md`, `AGENTS.md` (язык + правила поиска) |
 | `install.ps1` | Установщик для Windows |
 | `install.sh` | Установщик для Linux / macOS |
@@ -91,6 +92,28 @@ bash install.sh --dry-run
 
 ---
 
+## Если при старте: `Error: MCP failed to load: Cannot find module .../runtime-XXXX.js`
+
+Это не сбой pi и не сбой сборки — это след обновления: `npm install -g` пишет пакет **пофайлово** (около 120 пакетов, несколько минут),
+и если в этот момент запустить pi, он подхватывает бандл, который ссылается на ещё не записанный чанк.
+
+Лечение: дождаться окончания `pi update` и **перезапустить pi**. Если ошибка осталась — пакет действительно неполный:
+
+```powershell
+node "$env:USERPROFILE\.pi\agent\scripts\check-integrity.mjs"      # покажет, каких файлов нет
+npm install -g @earendil-works/pi-coding-agent@latest --force       # переустановить
+node "$env:USERPROFILE\.pi\agent\scripts\pi-ru-commands.mjs"      # вернуть русское меню
+```
+
+```bash
+node ~/.pi/agent/scripts/check-integrity.mjs
+npm install -g @earendil-works/pi-coding-agent@latest --force && node ~/.pi/agent/scripts/pi-ru-commands.mjs
+```
+
+Начиная с этой версии `pi update` сам вызывает `check-integrity.mjs` после установки и при необходимости переустанавливает пакет.
+
+---
+
 ## Совместимость с pi 1.8+ (почему `scripts/`, а не `tools/`)
 
 В pi 0.35 каталоги `hooks/` и `tools/` объединили в `extensions/`, и начиная с 1.8 старые каталоги считаются устаревшими:
@@ -148,6 +171,7 @@ pi update --models   # обновить каталоги моделей
 1. ставит новую версию (`npm install -g {installSpec}`);
 2. заново применяет русское меню (`pi-ru-commands.mjs`);
 3. обновляет `websearch.ts` из этого репозитория (если файл изменился).
+4. проверяет целостность пакета (`check-integrity.mjs`): npm пишет файлы пофайлово, и оборванная установка оставляет бандл со ссылкой на недописанный чанк; если так — установка повторяется.
 
 На Linux/macOS в `selfUpdateCommand` прописывается `bash` и `pi-self-update.sh`.
 

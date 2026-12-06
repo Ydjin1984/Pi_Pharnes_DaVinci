@@ -127,7 +127,7 @@ fi
 
 # --- 5. Инструменты сборки -------------------------------------------------
 step 5 "Инструменты сборки"
-for name in pi-ru-commands.mjs pi-self-update.sh; do
+for name in pi-ru-commands.mjs pi-self-update.sh check-integrity.mjs; do
   if [ ! -f "$SRC/payload/scripts/$name" ]; then warn "не найден $name — пропущено"; continue; fi
   if [ -f "$SCRIPTS_DIR/$name" ] && cmp -s "$SCRIPTS_DIR/$name" "$SRC/payload/scripts/$name"; then
     ok "$name уже установлен"
@@ -151,6 +151,11 @@ if node "$SCRIPTS_DIR/pi-ru-commands.mjs"; then
   ok "меню по / переведено"
 else
   warn "русификация не применилась — запустите вручную: node $SCRIPTS_DIR/pi-ru-commands.mjs"
+fi
+
+# целостность пакета pi (npm пишет файлы пофайлово)
+if [ -f "$SCRIPTS_DIR/check-integrity.mjs" ]; then
+  node "$SCRIPTS_DIR/check-integrity.mjs" || warn "пакет pi неполный: npm install -g @earendil-works/pi-coding-agent@latest --force"
 fi
 
 # --- 8. Модель -------------------------------------------------------------

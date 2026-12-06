@@ -66,6 +66,24 @@ if ($SkipNpm) {
     Write-Ok 'пакет pi обновлён'
 }
 
+# Проверка целостности: npm пишет пакет пофайлово. Если установка оборвалась
+# (или pi запущен, пока идёт обновление), бандл ссылается на ещё не записанный
+# чанк — отсюда 'Cannot find module .../runtime-XXXX.js imported from .../chunk-YYYY.js'.
+$integrity = Join-Path $agentDir 'scripts\check-integrity.mjs'
+if (Test-Path $integrity) {
+    & node $integrity
+    if ($LASTEXITCODE -ne 0) {
+        if (-not $SkipNpm) {
+            Write-Warn2 'пакет pi неполный — повторяю установку'
+            & npm install -g $InstallSpec
+            & node $integrity
+        }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warn2 ('пакет pi неполный: выполните npm install -g ' + $InstallSpec + ' --force')
+        }
+    }
+}
+
 # --- 2. Русское меню -------------------------------------------------------
 Write-Host ''
 Write-Host '== 2. Русское меню ==' -ForegroundColor Cyan

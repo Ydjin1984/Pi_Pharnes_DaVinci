@@ -194,7 +194,8 @@ if (Test-Path $legacyToolsDir) {
 
 foreach ($item in @(
     @{ Name = 'pi-ru-commands.mjs'; Src = 'payload\scripts\pi-ru-commands.mjs' },
-    @{ Name = 'pi-self-update.ps1'; Src = 'payload\scripts\pi-self-update.ps1' }
+    @{ Name = 'pi-self-update.ps1'; Src = 'payload\scripts\pi-self-update.ps1' },
+    @{ Name = 'check-integrity.mjs'; Src = 'payload\scripts\check-integrity.mjs' }
 )) {
     $from = Join-Path $src $item.Src
     $to = Join-Path $scriptsDir $item.Name
@@ -247,6 +248,11 @@ try {
 } catch {
     Write-Warn2 'не удалось запустить pi — откройте новый терминал'
 }
+
+# Целостность пакета: npm пишет файлы пофайлово и при обрыве оставляет бандл
+# со ссылкой на недописанный чанк ("Cannot find module ./runtime-...js").
+$integrity = Join-Path $scriptsDir 'check-integrity.mjs'
+if (Test-Path $integrity) { & node $integrity }
 
 Write-Host ''
 Write-Host '  Готово!' -ForegroundColor Green
