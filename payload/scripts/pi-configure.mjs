@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+/**
+ * pi-configure.mjs — идемпотентная настройка pi под сборку Pi Pharnes DaVinci.
+ *
+ * Что делает:
+ *   1) прописывает в settings.json команду самообновления (selfUpdateCommand),
+ *      чтобы `pi update` обновлял pi и заново применял русификацию меню;
+ *   2) добавляет MCP-сервер context7 в mcp.json (если его там ещё нет);
+ *   3) создаёт system-prompt.md и AGENTS.md, если их нет — существующие не трогает.
+ *
+ * Использование:
+ *   node pi-configure.mjs                    # применить
+ *   node pi-configure.mjs --check            # только показать план
+ *   node pi-configure.mjs --templates <dir>  # папка с mcp.json / system-prompt.md / AGENTS.md
+ *   node pi-configure.mjs --no-hook          # не трогать settings.json
+ *   node pi-configure.mjs --no-mcp           # не трогать mcp.json
+ *   node pi-configure.mjs --no-context       # не создавать AGENTS.md / system-prompt.md
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2);
+const flag = (n) => argv.includes(n);
+const opt = (n, d) => {
+  const i = argv.indexOf(n);
+  return i !== -1 && argv[i + 1] ? argv[i + 1] : d;
+};
+
+const CHECK = flag("--check");
+const NO_HOOK = flag("--no-hook");
+const NO_MCP = flag("--no-mcp");
+const NO_CONTEXT = flag("--no-context");
+const TEMPLATES = path.resolve(opt("--templates", path.join(HERE, "..", "config")));
+const AGENT = process.env.PI_AGENT_DIR || path.join(os.homedir(), ".pi", "agent");
+
+const isWin = process.platform === "win32";
+const updaterName = isWin ? "pi-self-update.ps1" : "pi-self-update.sh";
+const updaterPath = path.join(AGENT, "scripts", updaterName);
+
+let changed = 0;
+
+function ok(text) {
+  changed += 1;
+  console.log("   OK  " + text);
+}
+function skip(text) {
+  console.log("   --  " + text);
+}
+function note(text) {
+  console.log("       " + text);
+}
+
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", "utf8");
+}
+
+function stamp() {
+  return new Date().toISOString().replace(/[:.]/g, "-");
+}
+
+function backup(file) {
+  const copy = file + ".bak-" + stamp();
+  fs.copyFileSync(file, copy);
+  return copy;
+}
+
+// --- 1. selfUpdateCommand -------------------------------------------------
+if (!NO_HOOK) {
+  const settingsFile = path.join(AGENT, "settings.json");
+  const settings = readJson(settingsFile, {});
+  const command = isWin
+    ? ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", updaterPath, "{installSpec}", "{version}"]
+    : ["bash", updaterPath, "{installSpec}", "{version}"];
+  const current = JSON.stringify(settings.selfUpdateCommand || null);
+  const wanted = JSON.stringify(command);
+
+  if (current === wanted) {
+    skip("settings.json: selfUpdateCommand уже настроен");
+  } else if (CHECK) {
+    ok("settings.json: прописать selfUpdateCommand → " + updaterName);
+    note("сейчас: " + (settings.selfUpdateCommand ? JSON.stringify(settings.selfUpdateCommand) : "не задан"));
+  } else {
+    if (fs.existsSync(settingsFile)) {
+      note("резервная копия: " + path.basename(backup(settingsFile)));
+    }
+    settings.selfUpdateCommand = command;
+    writeJson(settingsFile, settings);
+    ok("settings.json: pi update → " + updaterName);
+  }
+} else {
+  skip("settings.json: пропущено (--no-hook)");
+}
+
+// --- 2. MCP: context7 -----------------------------------------------------
+if (!NO_MCP) {
+  const templateFile = path.join(TEMPLATES, "mcp.json");
+  const template = readJson(templateFile, { mcpServers: {} });
+  const mcpFile = path.join(AGENT, "mcp.json");
+  const mcp = readJson(mcpFile, { mcpServers: {} });
+  mcp.mcpServers = mcp.mcpServers || {};
+
+  const added = [];
+  for (const [name, config] of Object.entries(template.mcpServers || {})) {
+    if (!mcp.mcpServers[name]) {
+      mcp.mcpServers[name] = config;
+      added.push(name);
+    }
+  }
+
+  if (added.length === 0) {
+    skip("mcp.json: серверы из шаблона уже есть");
+  } else if (CHECK) {
+    ok("mcp.json: добавить " + added.join(", "));
+  } else {
+    if (fs.existsSync(mcpFile)) {
+      note("резервная копия: " + path.basename(backup(mcpFile)));
+    }
+    writeJson(mcpFile, mcp);
+    ok("mcp.json: добавлен " + added.join(", "));
+  }
+} else {
+  skip("mcp.json: пропущено (--no-mcp)");
+}
+
+// --- 3. system-prompt.md и AGENTS.md --------------------------------------
+if (!NO_CONTEXT) {
+  for (const [name, title] of [
+    ["system-prompt.md", "системные инструкции"],
+    ["AGENTS.md", "правила агента"],
+  ]) {
+    const src = path.join(TEMPLATES, name);
+    const dst = path.join(AGENT, name);
+    if (!fs.existsSync(src)) {
+      skip(name + ": шаблон не найден");
+      continue;
+    }
+    if (fs.existsSync(dst)) {
+      skip(name + ": уже есть — не трогаю");
+      continue;
+    }
+    if (CHECK) {
+      ok(name + ": создать (" + title + ")");
+    } else {
+      fs.mkdirSync(AGENT, { recursive: true });
+      fs.copyFileSync(src, dst);
+      ok(name + ": создан (" + title + ")");
+    }
+  }
+} else {
+  skip("AGENTS.md / system-prompt.md: пропущено (--no-context)");
+}
+
+console.log("");
+if (CHECK) {
+  console.log("  Проверка: изменений было бы " + changed + ".");
+} else if (changed === 0) {
+  console.log("  Всё уже настроено — ничего не изменено.");
+} else {
+  console.log("  Готово: изменений " + changed + ".");
+}

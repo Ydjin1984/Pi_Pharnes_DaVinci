@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# pi-self-update.sh — обновление pi и сборки Pi Pharnes DaVinci (команда "pi update").
+# Вызывается самим pi через selfUpdateCommand; можно и вручную.
+set -euo pipefail
+
+SPEC="${1:-@earendil-works/pi-coding-agent@latest}"
+VERSION="${2:-}"
+SKIP_NPM=0
+for a in "$@"; do [ "$a" = "--skip-npm" ] && SKIP_NPM=1; done
+REPO="Ydjin1984/Pi_Pharnes_DaVinci"
+BRANCH="main"
+AGENT_DIR="${PI_AGENT_DIR:-$HOME/.pi/agent}"
+
+echo ""
+echo "  Pi Pharnes DaVinci — обновление"
+[ -n "$VERSION" ] && echo "  версия: $VERSION"
+
+# 1. pi
+echo ""
+echo "== 1. pi =="
+if [ "$SKIP_NPM" -eq 1 ]; then
+  echo "   OK  пропущено (--skip-npm)"
+else
+  if ! command -v npm >/dev/null 2>&1; then
+    echo "   !   npm не найден: установите Node.js 22.19+ с https://nodejs.org" >&2
+    exit 1
+  fi
+  npm install -g "$SPEC"
+  echo "   OK  пакет pi обновлён"
+fi
+
+# 2. русское меню
+echo ""
+echo "== 2. Русское меню =="
+RU="$AGENT_DIR/scripts/pi-ru-commands.mjs"
+if [ -f "$RU" ]; then
+  if node "$RU"; then
+    echo "   OK  меню по / переведено"
+  else
+    echo "   !   русификация не применилась — запустите вручную: node \"$RU\"" >&2
+  fi
+else
+  echo "   !   не найден $RU" >&2
+fi
+
+# 3. расширение веб-поиска
+echo ""
+echo "== 3. Веб-поиск =="
+DST="$AGENT_DIR/extensions/websearch.ts"
+URL="https://raw.githubusercontent.com/$REPO/$BRANCH/payload/extensions/websearch.ts"
+TMP="$(mktemp)"
+if curl -fsSL "$URL" -o "$TMP" && [ "$(wc -c < "$TMP")" -gt 1000 ]; then
+  if [ -f "$DST" ] && cmp -s "$DST" "$TMP"; then
+    echo "   OK  websearch.ts уже актуален"
+  else
+    mkdir -p "$(dirname "$DST")"
+    if [ -f "$DST" ]; then
+      STAMP="$(date +%Y%m%d-%H%M%S)"
+      cp "$DST" "$DST.bak-$STAMP"
+      echo "       старый файл: websearch.ts.bak-$STAMP"
+    fi
+    cp "$TMP" "$DST"
+    echo "   OK  websearch.ts обновлён"
+  fi
+else
+  echo "   !   не удалось обновить websearch.ts — оставлен текущий файл" >&2
+fi
+rm -f "$TMP"
+
+echo ""
+echo "  Готово. Перезапустите pi."
+echo ""

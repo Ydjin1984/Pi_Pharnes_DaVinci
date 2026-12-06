@@ -1,122 +1,178 @@
 #!/usr/bin/env bash
-# Pi Pharnes DaVinci — установка pi с русским меню и веб-поиском.
-# Использование:
+# Pi Pharnes DaVinci — установка pi с русским меню, веб-поиском и Context7.
 #   curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.sh | bash
-#   или: bash install.sh
+# Флаги: --force, --skip-pi, --no-config, --no-hook, --dry-run
 set -euo pipefail
 
 REPO="Ydjin1984/Pi_Pharnes_DaVinci"
 BRANCH="main"
+
+FORCE=0; SKIP_PI=0; NO_CONFIG=0; NO_HOOK=0; DRYRUN=0
+for arg in "$@"; do
+  case "$arg" in
+    --force|-f) FORCE=1 ;;
+    --skip-pi)  SKIP_PI=1 ;;
+    --no-config) NO_CONFIG=1 ;;
+    --no-hook)   NO_HOOK=1 ;;
+    --dry-run)   DRYRUN=1 ;;
+    -h|--help)   sed -n '2,4p' "$0"; exit 0 ;;
+    *) echo "Неизвестный аргумент: $arg" >&2; exit 2 ;;
+  esac
+done
+
+step() { echo ""; echo "== $1. $2"; }
+ok()   { echo "   OK  $1"; }
+warn() { echo "   !   $1" >&2; }
+note() { echo "       $1"; }
+dry()  { echo "   [dry-run] $1"; }
+
 AGENT_DIR="${PI_AGENT_DIR:-$HOME/.pi/agent}"
-DRY_RUN="${PI_SETUP_DRYRUN:-0}"
+EXT_DIR="$AGENT_DIR/extensions"
+SCRIPTS_DIR="$AGENT_DIR/scripts"
 
-cyan()  { printf '\033[36m%s\033[0m\n' "$1"; }
-green() { printf '\033[32m%s\033[0m\n' "$1"; }
-yellow(){ printf '\033[33m%s\033[0m\n' "$1"; }
-gray()  { printf '\033[90m%s\033[0m\n' "$1"; }
-step()  { printf '\n'; cyan "== $1. $2"; }
+echo ""
+echo "  Pi Pharnes DaVinci"
+echo "  pi + веб-поиск + Context7 + русское меню"
 
-printf '\n\033[35m  Pi Pharnes DaVinci\033[0m\n'
-gray '  pi + веб-поиск + русское меню'
-
-# --- 1. Node.js -------------------------------------------------------------
-step 1 'Проверка Node.js'
+# --- 1. Node.js -----------------------------------------------------------
+step 1 "Проверка Node.js"
 if ! command -v node >/dev/null 2>&1; then
-  echo "Ошибка: Node.js не найден. Установите Node.js 22.19+ с https://nodejs.org" >&2
+  warn "Node.js не найден. Установите Node.js 22.19+ с https://nodejs.org"
   exit 1
 fi
 NODE_VERSION="$(node --version)"
-NODE_MAJOR="$(printf '%s' "$NODE_VERSION" | sed 's/^v//' | cut -d. -f1)"
+NODE_MAJOR="${NODE_VERSION#v}"; NODE_MAJOR="${NODE_MAJOR%%.*}"
 if [ "$NODE_MAJOR" -lt 22 ]; then
-  yellow "   !   Node.js $NODE_VERSION старше 22 — pi может не запуститься"
+  warn "Node.js $NODE_VERSION старше 22 — pi может не запуститься"
 else
-  green "   OK  Node.js $NODE_VERSION"
+  ok "Node.js $NODE_VERSION"
 fi
 
-# --- 2. pi ------------------------------------------------------------------
-step 2 'Установка pi'
-if command -v pi >/dev/null 2>&1; then
-  green "   OK  pi уже установлен ($(pi --version 2>/dev/null | head -n1))"
+# --- 2. pi ----------------------------------------------------------------
+step 2 "Установка pi"
+if [ "$SKIP_PI" -eq 1 ]; then
+  ok "пропущено (--skip-pi)"
+elif command -v pi >/dev/null 2>&1 && [ "$FORCE" -eq 0 ]; then
+  ok "pi уже установлен ($(pi --version 2>/dev/null || echo 'версия неизвестна'))"
+elif [ "$DRYRUN" -eq 1 ]; then
+  dry "npm install -g @earendil-works/pi-coding-agent"
 else
-  if [ "$DRY_RUN" = "1" ]; then
-    printf '   [dry-run] npm install -g @earendil-works/pi-coding-agent\n'
-  else
-    npm install -g '@earendil-works/pi-coding-agent'
-    green '   OK  pi установлен'
+  npm install -g "@earendil-works/pi-coding-agent"
+  ok "pi установлен"
+fi
+
+# --- 3. Исходники ---------------------------------------------------------
+step 3 "Исходники"
+SRC=""
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"
+if [ -d "$HERE/payload" ]; then
+  SRC="$HERE"
+  ok "локальные файлы: $SRC"
+elif [ "$DRYRUN" -eq 1 ]; then
+  dry "скачать https://github.com/$REPO/archive/refs/heads/$BRANCH.zip"
+else
+  TMPDIR_SRC="$(mktemp -d)"
+  note "скачиваю архив с GitHub..."
+  if ! curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.zip" -o "$TMPDIR_SRC/src.zip"; then
+    warn "не удалось скачать архив"; exit 1
   fi
+  if ! command -v unzip >/dev/null 2>&1; then
+    warn "нужен unzip (apt install unzip / brew install unzip)"; exit 1
+  fi
+  unzip -q "$TMPDIR_SRC/src.zip" -d "$TMPDIR_SRC"
+  SRC="$(find "$TMPDIR_SRC" -maxdepth 1 -type d -name 'Pi_Pharnes_DaVinci-*' | head -n1)"
+  ok "архив распакован"
 fi
 
-# --- 3. Исходники -----------------------------------------------------------
-step 3 'Исходники'
-SCRIPT_DIR=""
-if [ -n "${BASH_SOURCE[0]:-}" ]; then
-  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)"
-fi
-
-if [ -n "$SCRIPT_DIR" ] && [ -d "$SCRIPT_DIR/payload" ]; then
-  SRC="$SCRIPT_DIR"
-  green "   OK  локальные файлы: $SRC"
-elif [ "$DRY_RUN" = "1" ]; then
-  printf '   [dry-run] скачать https://github.com/%s/archive/refs/heads/%s.tar.gz\n' "$REPO" "$BRANCH"
-  SRC=""
-else
-  TMP="$(mktemp -d)"
-  trap 'rm -rf "$TMP"' EXIT
-  gray '       скачиваю архив с GitHub...'
-  curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar xz -C "$TMP"
-  SRC="$(find "$TMP" -maxdepth 1 -mindepth 1 -type d | head -n1)"
-  green '   OK  архив распакован'
-fi
-
-if [ "$DRY_RUN" = "1" ] && [ -z "$SRC" ]; then
-  step 4 'Расширение веб-поиска'
-  printf '   [dry-run] скопировать payload/extensions/websearch.ts в %s/extensions/\n' "$AGENT_DIR"
-  step 5 'Русское меню'
-  printf '   [dry-run] node %s/tools/pi-ru-commands.mjs\n' "$AGENT_DIR"
-  printf '\nРежим dry-run: ничего не изменено.\n'
+if [ "$DRYRUN" -eq 1 ]; then
+  step 4 "Расширение веб-поиска"
+  if [ -n "$SRC" ]; then dry "скопировать $SRC/payload/extensions/websearch.ts -> $EXT_DIR/websearch.ts"; else dry "скопировать payload/extensions/websearch.ts в $EXT_DIR"; fi
+  step 5 "Инструменты сборки";     dry "скопировать pi-ru-commands.mjs и pi-self-update.sh в $SCRIPTS_DIR (со старых tools/ — перенести)"
+  step 6 "Конфигурация";           dry "node $SRC/payload/scripts/pi-configure.mjs --templates $SRC/payload/config"
+  step 7 "Русское меню";           dry "node $SCRIPTS_DIR/pi-ru-commands.mjs"
+  echo ""; echo "  Режим --dry-run: ничего не изменено."
   exit 0
 fi
 
-# --- 4. Расширение веб-поиска ------------------------------------------------
-step 4 'Расширение веб-поиска'
-mkdir -p "$AGENT_DIR/extensions"
-if [ -f "$AGENT_DIR/extensions/websearch.ts" ] && cmp -s "$SRC/payload/extensions/websearch.ts" "$AGENT_DIR/extensions/websearch.ts"; then
-  green '   OK  websearch.ts уже установлен (без изменений)'
-elif [ "$DRY_RUN" = "1" ]; then
-  printf '   [dry-run] скопировать %s/payload/extensions/websearch.ts -> %s/extensions/websearch.ts\n' "$SRC" "$AGENT_DIR"
-else
-  if [ -f "$AGENT_DIR/extensions/websearch.ts" ]; then
-    cp "$AGENT_DIR/extensions/websearch.ts" "$AGENT_DIR/extensions/websearch.ts.bak-$(date +%Y%m%d-%H%M%S)"
-    gray '       старый файл сохранён рядом (.bak-дата)'
-  fi
-  cp "$SRC/payload/extensions/websearch.ts" "$AGENT_DIR/extensions/websearch.ts"
-  green '   OK  websearch.ts установлен'
+mkdir -p "$EXT_DIR" "$SCRIPTS_DIR"
+
+# pi 1.8+ объединил hooks и tools в extensions и предупреждает о посторонних файлах в tools/.
+# Старая раскладка: переносим наши скрипты в scripts/ и убираем пустой каталог.
+LEGACY_TOOLS_DIR="$AGENT_DIR/tools"
+if [ -d "$LEGACY_TOOLS_DIR" ]; then
+  for f in "$LEGACY_TOOLS_DIR"/pi-*; do
+    [ -e "$f" ] || continue
+    mv -f "$f" "$SCRIPTS_DIR/$(basename "$f")"
+    ok "перенесено из старого tools/: $(basename "$f")"
+  done
+  rmdir "$LEGACY_TOOLS_DIR" 2>/dev/null || true
 fi
 
-# --- 5. Русское меню ---------------------------------------------------------
-step 5 'Русское меню команд'
-mkdir -p "$AGENT_DIR/tools"
-if [ "$DRY_RUN" = "1" ]; then
-  printf '   [dry-run] node %s/tools/pi-ru-commands.mjs\n' "$AGENT_DIR"
+# --- 4. Расширение веб-поиска ----------------------------------------------
+step 4 "Расширение веб-поиска"
+SRC_EXT="$SRC/payload/extensions/websearch.ts"
+DST_EXT="$EXT_DIR/websearch.ts"
+if [ ! -f "$SRC_EXT" ]; then warn "не найден $SRC_EXT"; exit 1; fi
+if [ -f "$DST_EXT" ] && cmp -s "$DST_EXT" "$SRC_EXT" && [ "$FORCE" -eq 0 ]; then
+  ok "websearch.ts уже установлен (без изменений)"
 else
-  cp "$SRC/payload/tools/pi-ru-commands.mjs" "$AGENT_DIR/tools/pi-ru-commands.mjs"
-  if node "$AGENT_DIR/tools/pi-ru-commands.mjs"; then
-    green '   OK  меню по / переведено'
+  if [ -f "$DST_EXT" ]; then
+    STAMP="$(date +%Y%m%d-%H%M%S)"
+    cp "$DST_EXT" "$DST_EXT.bak-$STAMP"
+    note "старый файл: websearch.ts.bak-$STAMP"
+  fi
+  cp "$SRC_EXT" "$DST_EXT"
+  ok "websearch.ts установлен"
+fi
+
+# --- 5. Инструменты сборки -------------------------------------------------
+step 5 "Инструменты сборки"
+for name in pi-ru-commands.mjs pi-self-update.sh; do
+  if [ ! -f "$SRC/payload/scripts/$name" ]; then warn "не найден $name — пропущено"; continue; fi
+  if [ -f "$SCRIPTS_DIR/$name" ] && cmp -s "$SCRIPTS_DIR/$name" "$SRC/payload/scripts/$name"; then
+    ok "$name уже установлен"
   else
-    yellow '   !   русификация не применилась — меню останется английским'
-    gray "       запустите вручную: node $AGENT_DIR/tools/pi-ru-commands.mjs"
+    cp "$SRC/payload/scripts/$name" "$SCRIPTS_DIR/$name"
+    chmod +x "$SCRIPTS_DIR/$name" 2>/dev/null || true
+    ok "$name установлен"
   fi
-fi
+done
 
-# --- 6. Проверка -------------------------------------------------------------
-step 6 'Проверка'
-if command -v pi >/dev/null 2>&1; then
-  green "   OK  pi $(pi --version 2>/dev/null | head -n1)"
+# --- 6. Конфигурация -------------------------------------------------------
+step 6 "Конфигурация"
+CONF_ARGS=("$SRC/payload/scripts/pi-configure.mjs" --templates "$SRC/payload/config")
+if [ "$NO_CONFIG" -eq 1 ]; then CONF_ARGS+=(--no-mcp --no-context); fi
+if [ "$NO_HOOK" -eq 1 ]; then CONF_ARGS+=(--no-hook); fi
+if ! node "${CONF_ARGS[@]}"; then warn "настройка конфигурации завершилась с ошибкой"; fi
+
+# --- 7. Русское меню -------------------------------------------------------
+step 7 "Русское меню команд"
+if node "$SCRIPTS_DIR/pi-ru-commands.mjs"; then
+  ok "меню по / переведено"
 else
-  yellow '   !   pi не найден в PATH — откройте новый терминал'
+  warn "русификация не применилась — запустите вручную: node $SCRIPTS_DIR/pi-ru-commands.mjs"
 fi
 
-printf '\n\033[32m  Готово!\033[0m\n'
-printf '  Запустите: pi\n'
-gray '  В pi нажмите "/" — меню на русском.'
-printf '\n'
+# --- 8. Модель -------------------------------------------------------------
+step 8 "Модель"
+if [ -f "$AGENT_DIR/models.json" ]; then
+  ok "models.json уже есть — не трогаю"
+else
+  note "models.json не найден: настройте провайдера в pi командой /model"
+  note "пример локального провайдера: config/models.example.json"
+fi
+
+# --- 9. Проверка -----------------------------------------------------------
+step 9 "Проверка"
+if command -v pi >/dev/null 2>&1; then
+  ok "pi $(pi --version)"
+else
+  warn "pi не найден в PATH — откройте новый терминал"
+fi
+
+echo ""
+echo "  Готово!"
+echo "  Запустите: pi"
+echo "  В pi нажмите \"/\" — меню на русском."
+echo "  Обновление: pi update  (или pi update --force)"
+echo ""

@@ -1,17 +1,22 @@
 ﻿#requires -version 5.1
 <#
 .SYNOPSIS
-    Pi Pharnes DaVinci — установка pi с русским меню и веб-поиском.
+    Pi Pharnes DaVinci — установка pi с русским меню, веб-поиском и Context7.
 .DESCRIPTION
-    Ставит pi (npm), копирует расширение web_search/web_fetch в ~/.pi/agent/extensions
-    и применяет перевод меню слэш-команд на русский.
+    Ставит pi (npm), копирует расширение web_search/web_fetch и инструменты сборки
+    в ~/.pi/agent, настраивает MCP-сервер context7 и команду "pi update",
+    затем применяет перевод меню слэш-команд на русский.
 .PARAMETER SourceDir
     Каталог с исходниками (там, где лежат payload/ и install.ps1). Если не задан —
     скрипт ищет файлы рядом с собой, а если их нет — скачивает архив с GitHub.
 .PARAMETER Force
     Переустановить pi и перезаписать расширение без бэкапа.
 .PARAMETER SkipPi
-    Не устанавливать pi (только расширение и русификация).
+    Не устанавливать pi (только расширения, конфиги и русификация).
+.PARAMETER NoConfig
+    Не трогать mcp.json, system-prompt.md и AGENTS.md.
+.PARAMETER NoHook
+    Не прописывать selfUpdateCommand в settings.json.
 .PARAMETER DryRun
     Показать шаги без изменений.
 .EXAMPLE
@@ -24,7 +29,9 @@ param(
     [string]$SourceDir,
     [switch]$Force,
     [switch]$SkipPi,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$NoConfig,
+    [switch]$NoHook
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +42,16 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 $Repo   = 'Ydjin1984/Pi_Pharnes_DaVinci'
 $Branch = 'main'
 $DryRun = [bool]$DryRun -or ($env:PI_SETUP_DRYRUN -eq '1')
+
+function Get-Sha256([string]$Path) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($Path)
+        try {
+            return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '')
+        } finally { $stream.Dispose() }
+    } finally { $sha.Dispose() }
+}
 
 function Write-Step([int]$Number, [string]$Text) {
     Write-Host ''
@@ -47,7 +64,7 @@ function Write-Dry([string]$Text)   { Write-Host ("   [dry-run] " + $Text) -Fore
 
 Write-Host ''
 Write-Host '  Pi Pharnes DaVinci' -ForegroundColor Magenta
-Write-Host '  pi + веб-поиск + русское меню' -ForegroundColor DarkGray
+Write-Host '  pi + веб-поиск + Context7 + русское меню' -ForegroundColor DarkGray
 
 # --- 1. Node.js -----------------------------------------------------------
 Write-Step 1 'Проверка Node.js'
@@ -108,11 +125,22 @@ if ($SourceDir) {
     Write-Ok 'архив распакован'
 }
 
-if ($DryRun -and -not $src) {
+$agentDir = $env:PI_AGENT_DIR
+if (-not $agentDir) { $agentDir = Join-Path $env:USERPROFILE '.pi\agent' }
+$extDir = Join-Path $agentDir 'extensions'
+$scriptsDir = Join-Path $agentDir 'scripts'
+
+if ($DryRun) {
     Write-Step 4 'Расширение веб-поиска'
-    Write-Dry 'скопировать payload/extensions/websearch.ts в ~/.pi/agent/extensions/'
-    Write-Step 5 'Русское меню'
-    Write-Dry 'node ~/.pi/agent/tools/pi-ru-commands.mjs'
+    if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\websearch.ts') + " -> " + (Join-Path $extDir 'websearch.ts')) }
+    else      { Write-Dry 'скопировать payload/extensions/websearch.ts в ~/.pi/agent/extensions/' }
+    Write-Step 5 'Инструменты сборки'
+    Write-Dry 'скопировать pi-ru-commands.mjs и pi-self-update.ps1 в ~/.pi/agent/scripts/'
+    Write-Step 6 'Конфигурация'
+    if ($src) { Write-Dry ("node " + (Join-Path $src 'payload\scripts\pi-configure.mjs') + " --templates " + (Join-Path $src 'payload\config')) }
+    else      { Write-Dry 'node payload/scripts/pi-configure.mjs --templates payload/config' }
+    Write-Step 7 'Русское меню'
+    Write-Dry 'node ~/.pi/agent/scripts/pi-ru-commands.mjs'
     Write-Host ''
     Write-Host '  Режим -DryRun: ничего не изменено.' -ForegroundColor Yellow
     return
@@ -120,21 +148,15 @@ if ($DryRun -and -not $src) {
 
 # --- 4. Расширение веб-поиска ----------------------------------------------
 Write-Step 4 'Расширение веб-поиска'
-$agentDir = $env:PI_AGENT_DIR
-if (-not $agentDir) { $agentDir = Join-Path $env:USERPROFILE '.pi\agent' }
-$extDir = Join-Path $agentDir 'extensions'
 $srcExt = Join-Path $src 'payload\extensions\websearch.ts'
 $dstExt = Join-Path $extDir 'websearch.ts'
 
 if (-not (Test-Path $srcExt)) { throw "Не найден файл $srcExt" }
 
-if ($DryRun) {
-    Write-Dry "скопировать $srcExt -> $dstExt"
-} else {
 if (-not (Test-Path $extDir)) { New-Item -ItemType Directory -Path $extDir -Force | Out-Null }
 
 if (Test-Path $dstExt) {
-    $same = ((Get-FileHash $dstExt).Hash -eq (Get-FileHash $srcExt).Hash)
+    $same = ((Get-Sha256 $dstExt) -eq (Get-Sha256 $srcExt))
     if ($same -and -not $Force) {
         Write-Ok 'websearch.ts уже установлен (без изменений)'
     } else {
@@ -148,30 +170,67 @@ if (Test-Path $dstExt) {
     Copy-Item $srcExt $dstExt -Force
     Write-Ok 'websearch.ts установлен'
 }
-}
 
-# --- 5. Русское меню -------------------------------------------------------
-Write-Step 5 'Русское меню команд'
-$toolsDir = Join-Path $agentDir 'tools'
-$srcTool = Join-Path $src 'payload\tools\pi-ru-commands.mjs'
-$dstTool = Join-Path $toolsDir 'pi-ru-commands.mjs'
-if (-not (Test-Path $toolsDir)) { New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null }
-if (-not $DryRun) { Copy-Item $srcTool $dstTool -Force }
+# --- 5. Инструменты сборки -------------------------------------------------
+Write-Step 5 'Инструменты сборки'
+if (-not (Test-Path $scriptsDir)) { New-Item -ItemType Directory -Path $scriptsDir -Force | Out-Null }
 
-if ($DryRun) {
-    Write-Dry "node $dstTool"
-} else {
-    & node $dstTool
-    if ($LASTEXITCODE -ne 0) {
-        Write-Warn2 'русификация не применилась — меню останется английским'
-        Write-Note "запустите вручную: node $dstTool"
-    } else {
-        Write-Ok 'меню по / переведено'
+# pi 1.8+ объединил hooks и tools в extensions и предупреждает о посторонних файлах в tools/.
+# Если на машине осталась старая раскладка — переносим наши скрипты в scripts/.
+$legacyToolsDir = Join-Path $agentDir 'tools'
+if (Test-Path $legacyToolsDir) {
+    $legacy = @(Get-ChildItem $legacyToolsDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'pi-*' })
+    if ($legacy.Count -gt 0) {
+        foreach ($f in $legacy) {
+            Copy-Item $f.FullName (Join-Path $scriptsDir $f.Name) -Force
+            Remove-Item $f.FullName -Force
+            Write-Ok ('перенесено из старого tools/: ' + $f.Name)
+        }
+    }
+    if (@(Get-ChildItem $legacyToolsDir -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+        Remove-Item $legacyToolsDir -Force -ErrorAction SilentlyContinue
     }
 }
 
-# --- 6. Подсказка по модели ------------------------------------------------
-Write-Step 6 'Модель'
+foreach ($item in @(
+    @{ Name = 'pi-ru-commands.mjs'; Src = 'payload\scripts\pi-ru-commands.mjs' },
+    @{ Name = 'pi-self-update.ps1'; Src = 'payload\scripts\pi-self-update.ps1' }
+)) {
+    $from = Join-Path $src $item.Src
+    $to = Join-Path $scriptsDir $item.Name
+    if (-not (Test-Path $from)) { Write-Warn2 ("не найден " + $item.Name + " — пропущено"); continue }
+    if ((Test-Path $to) -and ((Get-Sha256 $to) -eq (Get-Sha256 $from))) {
+        Write-Ok ($item.Name + ' уже установлен')
+    } else {
+        Copy-Item $from $to -Force
+        Write-Ok ($item.Name + ' установлен')
+    }
+}
+
+# --- 6. Конфигурация: MCP, промпт, AGENTS, selfUpdateCommand ---------------
+Write-Step 6 'Конфигурация'
+$confTool = Join-Path $src 'payload\scripts\pi-configure.mjs'
+$confTpl = Join-Path $src 'payload\config'
+if (-not (Test-Path $confTool)) { throw "Не найден файл $confTool" }
+$confArgs = @($confTool, '--templates', $confTpl)
+if ($NoConfig) { $confArgs += @('--no-mcp', '--no-context') }
+if ($NoHook) { $confArgs += '--no-hook' }
+& node @confArgs
+if ($LASTEXITCODE -ne 0) { Write-Warn2 'настройка конфигурации завершилась с ошибкой' }
+
+# --- 7. Русское меню -------------------------------------------------------
+Write-Step 7 'Русское меню команд'
+$dstTool = Join-Path $scriptsDir 'pi-ru-commands.mjs'
+& node $dstTool
+if ($LASTEXITCODE -ne 0) {
+    Write-Warn2 'русификация не применилась — меню останется английским'
+    Write-Note "запустите вручную: node $dstTool"
+} else {
+    Write-Ok 'меню по / переведено'
+}
+
+# --- 8. Подсказка по модели ------------------------------------------------
+Write-Step 8 'Модель'
 $modelsFile = Join-Path $agentDir 'models.json'
 if (Test-Path $modelsFile) {
     Write-Ok 'models.json уже есть — не трогаю'
@@ -180,8 +239,8 @@ if (Test-Path $modelsFile) {
     Write-Note 'пример локального провайдера: config/models.example.json'
 }
 
-# --- 7. Проверка -----------------------------------------------------------
-Write-Step 7 'Проверка'
+# --- 9. Проверка -----------------------------------------------------------
+Write-Step 9 'Проверка'
 try {
     $finalVersion = ((& pi --version) 2>$null | Out-String).Trim()
     if ($finalVersion) { Write-Ok "pi $finalVersion" } else { Write-Warn2 'pi не отвечает на --version' }
@@ -193,4 +252,5 @@ Write-Host ''
 Write-Host '  Готово!' -ForegroundColor Green
 Write-Host '  Запустите: pi' -ForegroundColor White
 Write-Host '  В pi нажмите "/" — меню на русском.' -ForegroundColor DarkGray
+Write-Host '  Обновление: pi update  (или pi update --force)' -ForegroundColor DarkGray
 Write-Host ''
