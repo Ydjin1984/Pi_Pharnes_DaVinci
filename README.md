@@ -17,7 +17,7 @@
 | `payload/extensions/websearch.ts` | Инструменты `web_search` и `web_fetch` без API-ключей: DuckDuckGo → Bing, при блокировке — через ридер `r.jina.ai` |
 | `payload/scripts/pi-ru-commands.mjs` | Перевод меню по `/` на русский: 24 встроенные команды + `mcp` и `llama` |
 | `payload/scripts/pi-configure.mjs` | Идемпотентная настройка: `selfUpdateCommand`, MCP `context7`, `system-prompt.md`, `AGENTS.md` |
-| `payload/scripts/pi-self-update.ps1` / `.sh` | То, что запускает `pi update`: ставит новую версию, заново переводит меню, обновляет веб-поиск |
+| `payload/scripts/pi-self-update.ps1` / `.sh` | То, что запускает `pi update`: ставит новую версию, заново переводит меню, обновляет веб-поиск и пункты меню Проводника |
 | `payload/scripts/check-integrity.mjs` | Проверка целостности пакета pi: все относительные импорты бандла разрешаются |
 | `payload/extras/copy-path/` | Два пункта в меню файлов Проводника: полный и относительный путь (Windows) |
 | `payload/config/` | Шаблоны: `mcp.json` (Context7), `system-prompt.md`, `AGENTS.md` (язык + правила поиска) |
