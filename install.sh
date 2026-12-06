@@ -82,6 +82,8 @@ step 4 'Расширение веб-поиска'
 mkdir -p "$AGENT_DIR/extensions"
 if [ -f "$AGENT_DIR/extensions/websearch.ts" ] && cmp -s "$SRC/payload/extensions/websearch.ts" "$AGENT_DIR/extensions/websearch.ts"; then
   green '   OK  websearch.ts уже установлен (без изменений)'
+elif [ "$DRY_RUN" = "1" ]; then
+  printf '   [dry-run] скопировать %s/payload/extensions/websearch.ts -> %s/extensions/websearch.ts\n' "$SRC" "$AGENT_DIR"
 else
   if [ -f "$AGENT_DIR/extensions/websearch.ts" ]; then
     cp "$AGENT_DIR/extensions/websearch.ts" "$AGENT_DIR/extensions/websearch.ts.bak-$(date +%Y%m%d-%H%M%S)"
@@ -94,10 +96,10 @@ fi
 # --- 5. Русское меню ---------------------------------------------------------
 step 5 'Русское меню команд'
 mkdir -p "$AGENT_DIR/tools"
-cp "$SRC/payload/tools/pi-ru-commands.mjs" "$AGENT_DIR/tools/pi-ru-commands.mjs"
 if [ "$DRY_RUN" = "1" ]; then
   printf '   [dry-run] node %s/tools/pi-ru-commands.mjs\n' "$AGENT_DIR"
 else
+  cp "$SRC/payload/tools/pi-ru-commands.mjs" "$AGENT_DIR/tools/pi-ru-commands.mjs"
   if node "$AGENT_DIR/tools/pi-ru-commands.mjs"; then
     green '   OK  меню по / переведено'
   else
