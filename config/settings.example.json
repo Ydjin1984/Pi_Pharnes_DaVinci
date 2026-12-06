@@ -1,0 +1,10 @@
+{
+  "defaultProvider": "local",
+  "defaultModel": "Kibborg_Flash_v5.7",
+  "defaultThinkingLevel": "off",
+  "compaction": {
+    "enabled": true,
+    "reserveTokens": 127144,
+    "keepRecentTokens": 4000
+  }
+}
