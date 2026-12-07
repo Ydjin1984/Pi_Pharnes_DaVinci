@@ -88,6 +88,10 @@ $script:WinElements = @{}      # hwnd -> @{ e1 -> @{ path; rid; aid; name; type;
 $script:LogPath = $LogPath
 $script:StartTime = Get-Date
 
+# Подпись последнего текстового элемента для каждого родителя — нужна, чтобы
+# понять, что поле ввода справа от «Пароль:» является полем пароля.
+$script:LabelByParent = @{}
+
 # Распознавание текста грузится лениво: если им не пользуются, WinRT не трогаем.
 $script:OcrTried = $false
 $script:OcrEngine = $null
@@ -266,6 +270,28 @@ function Get-InferredActions([string]$Type, [string]$Class) {
     return @()
 }
 
+# Признаки поля, содержимое которого нельзя показывать модели.
+# IsPassword выставляют не все приложения: классический WinForms-TextBox с
+# UseSystemPasswordChar отдаёт пароль обычным Name, а IsPassword = false.
+function Test-IsSecretLabel([string]$Text) {
+    if (-not $Text) { return $false }
+    return ($Text -match '(?i)парол|passw|\bpwd\b|\bпин\b|\bpin\b|секрет|secret|\btoken\b|токен|ключ доступа|api[- ]?key')
+}
+
+function Test-IsEditLike($Rec) {
+    if ($Rec.type -eq 'Edit' -or $Rec.type -eq 'Document') { return $true }
+    if ($Rec.actions -contains 'value') { return $true }
+    $c = "$($Rec.cls)".ToLower()
+    return ($c -match 'edit|textbox|richedit')
+}
+
+function Set-SecretMask($Rec) {
+    $Rec.password = $true
+    $Rec.name = '***'
+    $Rec.value = '***'
+    return $Rec
+}
+
 function Format-ElementLine($rec) {
     $indent = ('  ' * [int]$rec.level)
     $line = $indent + $rec.eid + ' ' + $rec.type + ' "' + $rec.name + '"'
@@ -296,6 +322,9 @@ function New-ElementRecord($el, [int]$Level, [string]$Eid, [string]$Path, [strin
 
     $isPassword = $false
     try { $isPassword = [bool]$c.IsPassword } catch { }
+    # Поле, целиком состоящее из точек-маркеров, тоже скрываем: так выглядят
+    # пароли в приложениях, которые не выставляют IsPassword.
+    if (-not $isPassword -and $name -match '^[\u2022\u25CF\u25CB\*\u00B7]+$') { $isPassword = $true }
 
     # @(...) обязателен: PowerShell разворачивает одноэлементный массив и
     # превращает "нет действий" в $null, а $null в JSON становится {} вместо [].
@@ -338,6 +367,11 @@ function New-ElementRecord($el, [int]$Level, [string]$Eid, [string]$Path, [strin
 
     $displayName = $name
     if ($displayName.Length -gt 80) { $displayName = $displayName.Substring(0, 80) + '…' }
+    if ($isPassword) {
+        # В WinForms пароль лежит именно в Name, поэтому маскируем и его.
+        $displayName = '***'
+        $value = '***'
+    }
 
     $rec = [pscustomobject]@{
         eid       = $Eid
@@ -400,6 +434,27 @@ function Get-TreeElements($Root, [int]$MaxNodes, [bool]$InteractiveOnly, [int]$M
         try { $pack = New-ElementRecord $node.El $node.Depth $eid $node.Path 'tree' } catch { }
         if ($null -ne $pack) {
             $rec = $pack.Record
+
+            # Защита от утечки пароля. IsPassword выставляют не все приложения,
+            # поэтому смотрим на подпись поля слева: если предыдущий элемент того
+            # же уровня назывался «Пароль», содержимое маскируем.
+            $parentPath = ''
+            if ($node.Path -match '^(.*)\.[^.]+$') { $parentPath = $Matches[1] }
+            $label = ''
+            if ($script:LabelByParent.ContainsKey($parentPath)) { $label = $script:LabelByParent[$parentPath] }
+
+            if (-not $rec.password) {
+                if ($rec.name -match '^[\u2022\u25CF\u25CB\*\u00B7]+$') {
+                    $rec = Set-SecretMask $rec
+                } elseif ((Test-IsEditLike $rec) -and (Test-IsSecretLabel $label)) {
+                    $rec = Set-SecretMask $rec
+                }
+            }
+
+            if (-not (Test-IsEditLike $rec) -and -not $rec.password -and $rec.name -ne '') {
+                $script:LabelByParent[$parentPath] = $rec.name
+            }
+
             $keep = $true
             if ($InteractiveOnly) {
                 $hasActions = ($rec.actions.Count -gt 0)
@@ -495,6 +550,7 @@ function Get-PointElements([IntPtr]$Hwnd, [int]$MaxNodes) {
 function Get-WindowElements($Win, [int]$MaxNodes, [bool]$InteractiveOnly, [int]$MaxDepth) {
     $hwnd = [IntPtr][int64]$Win.hwnd
     $root = Get-WindowRoot $hwnd
+    $script:LabelByParent = @{}
 
     $tree = Get-TreeElements $root $MaxNodes $InteractiveOnly $MaxDepth
     $actionable = 0

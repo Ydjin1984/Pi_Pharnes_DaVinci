@@ -158,7 +158,53 @@ try {
         Write-Fail 'в системе нет языкового пакета OCR (Параметры → Время и язык → Язык)'
     }
 
-    # 10. Снимок экрана
+    # 10. Маскировка паролей
+    Write-Head 'Маскировка паролей'
+    $formScript = @'
+Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object System.Windows.Forms.Form
+$f.Text = "PiSelfTestPassword"
+$f.Width = 460
+$f.Height = 180
+$f.StartPosition = 'Manual'
+$f.Left = 100
+$f.Top = 100
+$l = New-Object System.Windows.Forms.Label
+$l.Text = "Пароль:"
+$l.Left = 20
+$l.Top = 20
+$l.Width = 90
+$t = New-Object System.Windows.Forms.TextBox
+$t.Left = 110
+$t.Top = 18
+$t.Width = 280
+$t.UseSystemPasswordChar = $true
+$t.Text = "ТестПароль123"
+$f.Controls.Add($l)
+$f.Controls.Add($t)
+[System.Windows.Forms.Application]::Run($f)
+'@
+    $formPath = Join-Path $env:TEMP ('pi-selftest-pw-' + [guid]::NewGuid().ToString('N') + '.ps1')
+    [System.IO.File]::WriteAllText($formPath, $formScript, (New-Object System.Text.UTF8Encoding($true)))
+    $formProc = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', $formPath -PassThru
+    try {
+        Start-Sleep -Milliseconds 1800
+        $pwSnap = Invoke-Engine 'snapshot' ([ordered]@{ window = 'PiSelfTestPassword'; max_nodes = 40; interactive_only = $false })
+        $pwJson = ($pwSnap | ConvertTo-Json -Depth 8 -Compress)
+        $masked = @($pwSnap.elements | Where-Object { $_.password })
+        if ($pwJson -match 'ТестПароль123') {
+            Write-Fail 'пароль попал в выдачу снимка — утечка'
+        } elseif ($masked.Count -gt 0) {
+            Write-Pass ('поле пароля скрыто: ' + $masked[0].eid + ' -> «' + $masked[0].name + '»')
+        } else {
+            Write-Fail 'поле пароля не найдено или не замаскировано'
+        }
+    } finally {
+        try { if (-not $formProc.HasExited) { $formProc.Kill() } } catch { }
+        Remove-Item -LiteralPath $formPath -Force -ErrorAction SilentlyContinue
+    }
+
+    # 11. Снимок экрана
     Write-Head 'Снимок экрана'
     $shot = Invoke-Engine 'screenshot' ([ordered]@{ window = 'Калькулятор'; annotate = $true; max_width = 600 })
     if ($shot.bytes -gt 1000 -and $shot.image.Length -gt 1000) {
