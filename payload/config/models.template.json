@@ -1,0 +1,89 @@
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "deepseek-anthropic": {
+      "name": "DeepSeek",
+      "baseUrl": "https://api.deepseek.com/anthropic",
+      "api": "anthropic-messages",
+      "apiKey": "Апикей",
+      "models": [
+        {
+          "id": "deepseek-flash",
+          "name": "DeepSeek Flash",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 384000,
+          "input": ["text", "image"],
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "high",
+            "max": "max"
+          },
+          "compat": { "forceAdaptiveThinking": true }
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "name": "DeepSeek V4 Pro",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 384000,
+          "input": ["text", "image"],
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "high",
+            "max": "max"
+          },
+          "compat": { "forceAdaptiveThinking": true }
+        }
+      ]
+    },
+    "deepseek-abliterated": {
+      "name": "DeepSeek_abliterated",
+      "baseUrl": "https://api.munito.ai/inference",
+      "api": "anthropic-messages",
+      "apiKey": "Апикей",
+      "models": [
+        {
+          "id": "munito/deepseek-v4.1-flash-1017-abliterated",
+          "name": "DeepSeek V4.1 Flash abliterated",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 384000,
+          "input": ["text", "image"],
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "high",
+            "max": "max"
+          },
+          "compat": { "forceAdaptiveThinking": true }
+        }
+      ]
+    },
+    "davinchi": {
+      "name": "DaVinchi",
+      "baseUrl": "https://davinchi-crypto.com/mcp/kiborg/v1",
+      "api": "openai-completions",
+      "apiKey": "Апикей",
+      "models": [
+        {
+          "id": "Kibborg_Flash_v5.7",
+          "name": "Kibborg Flash v5.7",
+          "reasoning": true,
+          "contextWindow": 262144,
+          "maxTokens": 128000,
+          "input": ["text", "image"],
+          "compat": { "thinkingFormat": "qwen-chat-template" }
+        }
+      ]
+    }
+  }
+}

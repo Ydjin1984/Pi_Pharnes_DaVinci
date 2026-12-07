@@ -183,10 +183,15 @@ fi
 # --- 8. Модель -------------------------------------------------------------
 step 8 "Модель"
 if [ -f "$AGENT_DIR/models.json" ]; then
-  ok "models.json уже есть — не трогаю"
+  if grep -q "Апикей" "$AGENT_DIR/models.json" 2>/dev/null; then
+    warn "впишите свои API-ключи вместо «Апикей»"
+    note "файл: $AGENT_DIR/models.json"
+    note "после правки проверьте: pi --list-models"
+  else
+    ok "models.json уже есть — не трогаю"
+  fi
 else
-  note "models.json не найден: настройте провайдера в pi командой /model"
-  note "пример локального провайдера: config/models.example.json"
+  warn "models.json не создан — проверьте payload/config/models.template.json"
 fi
 
 # --- 9. Проверка -----------------------------------------------------------

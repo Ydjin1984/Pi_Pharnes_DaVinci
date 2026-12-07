@@ -6,7 +6,9 @@
  *   1) прописывает в settings.json команду самообновления (selfUpdateCommand),
  *      чтобы `pi update` обновлял pi и заново применял русификацию меню;
  *   2) добавляет MCP-сервер context7 в mcp.json (если его там ещё нет);
- *   3) создаёт system-prompt.md и AGENTS.md, если их нет — существующие не трогает.
+ *   3) создаёт system-prompt.md и AGENTS.md, если их нет — существующие не трогает;
+ *   4) создаёт models.json из шаблона, если его нет: провайдеры уже прописаны,
+ *      остаётся вписать свои ключи вместо «Апикей».
  *
  * Использование:
  *   node pi-configure.mjs                    # применить
@@ -15,6 +17,7 @@
  *   node pi-configure.mjs --no-hook          # не трогать settings.json
  *   node pi-configure.mjs --no-mcp           # не трогать mcp.json
  *   node pi-configure.mjs --no-context       # не создавать AGENTS.md / system-prompt.md
+ *   node pi-configure.mjs --no-models        # не создавать models.json
  */
 
 import fs from "node:fs";
@@ -34,6 +37,7 @@ const CHECK = flag("--check");
 const NO_HOOK = flag("--no-hook");
 const NO_MCP = flag("--no-mcp");
 const NO_CONTEXT = flag("--no-context");
+const NO_MODELS = flag("--no-models");
 const TEMPLATES = path.resolve(opt("--templates", path.join(HERE, "..", "config")));
 const AGENT = process.env.PI_AGENT_DIR || path.join(os.homedir(), ".pi", "agent");
 
@@ -161,6 +165,30 @@ if (!NO_CONTEXT) {
   }
 } else {
   skip("AGENTS.md / system-prompt.md: пропущено (--no-context)");
+}
+
+// --- 4. models.json: провайдеры без ключей --------------------------------
+// Новую машину не должно останавливать «No models available»: кладём шаблон
+// с готовыми провайдерами и заглушками вместо ключей. Существующий файл
+// не трогаем — там уже могут быть настоящие ключи.
+if (!NO_MODELS) {
+  const src = path.join(TEMPLATES, "models.template.json");
+  const dst = path.join(AGENT, "models.json");
+  if (!fs.existsSync(src)) {
+    skip("models.json: шаблон models.template.json не найден");
+  } else if (fs.existsSync(dst)) {
+    skip("models.json: уже есть — не трогаю");
+  } else if (CHECK) {
+    ok("models.json: создать из шаблона (вписать ключи вместо «Апикей»)");
+  } else {
+    fs.mkdirSync(AGENT, { recursive: true });
+    fs.copyFileSync(src, dst);
+    ok("models.json: создан из шаблона");
+    note("ключи: откройте " + dst);
+    note("и замените «Апикей» на свои API-ключи, затем: pi --list-models");
+  }
+} else {
+  skip("models.json: пропущено (--no-models)");
 }
 
 console.log("");

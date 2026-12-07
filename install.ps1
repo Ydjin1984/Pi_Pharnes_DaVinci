@@ -24,6 +24,8 @@
 .PARAMETER NoComputerUse
     Не устанавливать расширение управления компьютером (computer_*): просмотр
     окон, нажатия по элементам, ввод текста, снимки экрана. Только Windows.
+.PARAMETER NoModels
+    Не создавать models.json из шаблона. Нужно, если конфигурация моделей готовится отдельно.
 .PARAMETER DryRun
     Показать шаги без изменений.
 .EXAMPLE
@@ -40,7 +42,8 @@ param(
     [switch]$NoConfig,
     [switch]$NoHook,
     [switch]$NoCopyPath,
-    [switch]$NoComputerUse
+    [switch]$NoComputerUse,
+    [switch]$NoModels
 )
 
 $ErrorActionPreference = 'Stop'
@@ -292,6 +295,7 @@ if (-not (Test-Path $confTool)) { throw "Не найден файл $confTool" }
 $confArgs = @($confTool, '--templates', $confTpl)
 if ($NoConfig) { $confArgs += @('--no-mcp', '--no-context') }
 if ($NoHook) { $confArgs += '--no-hook' }
+if ($NoModels) { $confArgs += '--no-models' }
 & node @confArgs
 if ($LASTEXITCODE -ne 0) { Write-Warn2 'настройка конфигурации завершилась с ошибкой' }
 
@@ -336,11 +340,18 @@ else {
 # --- 9. Подсказка по модели ------------------------------------------------
 Write-Step 9 'Модель'
 $modelsFile = Join-Path $agentDir 'models.json'
-if (Test-Path $modelsFile) {
-    Write-Ok 'models.json уже есть — не трогаю'
+if (-not (Test-Path $modelsFile)) {
+    Write-Warn2 'models.json не создан — проверьте payload\config\models.template.json'
 } else {
-    Write-Note 'models.json не найден: настройте провайдера в pi командой /model'
-    Write-Note 'пример локального провайдера: config/models.example.json'
+    $modelsText = ''
+    try { $modelsText = [System.IO.File]::ReadAllText($modelsFile, [System.Text.Encoding]::UTF8) } catch { }
+    if ($modelsText -match 'Апикей') {
+        Write-Warn2 'впишите свои API-ключи вместо «Апикей»'
+        Write-Note ('файл: ' + $modelsFile)
+        Write-Note 'после правки проверьте: pi --list-models'
+    } else {
+        Write-Ok 'models.json уже есть — не трогаю'
+    }
 }
 
 # --- 10. Проверка ----------------------------------------------------------

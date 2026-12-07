@@ -26,7 +26,7 @@
 | `payload/scripts/pi-self-update.ps1` / `.sh` | То, что запускает `pi update`: ставит новую версию, заново переводит меню, обновляет веб-поиск и пункты меню Проводника |
 | `payload/scripts/check-integrity.mjs` | Проверка целостности пакета pi: все относительные импорты бандла разрешаются |
 | `payload/extras/copy-path/` | Два пункта в меню файлов Проводника: полный и относительный путь (Windows) |
-| `payload/config/` | Шаблоны: `mcp.json` (Context7), `system-prompt.md`, `AGENTS.md` (язык + правила поиска) |
+| `payload/config/` | Шаблоны: `mcp.json` (Context7), `system-prompt.md`, `AGENTS.md` (язык + правила поиска), `models.template.json` (провайдеры с заглушками вместо ключей) |
 | `install.ps1` | Установщик для Windows |
 | `install.sh` | Установщик для Linux / macOS |
 | `config/` | Примеры: локальная модель, настройки, короткий AGENTS |
@@ -102,6 +102,7 @@ bash install.sh --dry-run
 | `-NoHook` / `--no-hook` | не прописывать `selfUpdateCommand` |
 | `-NoCopyPath` | не добавлять пункты меню Проводника (только Windows) |
 | `-NoComputerUse` | не устанавливать управление компьютером (только Windows; на Linux шаг пропускается сам) |
+| `-NoModels` | не создавать `models.json` из шаблона |
 | `-Force` / `--force` | переустановить pi и перезаписать расширение |
 
 ---
@@ -474,6 +475,29 @@ pi mcp list
 
 ## Настройка модели
 
+Установщик сам создаёт `~/.pi/agent/models.json` из шаблона
+[`payload/config/models.template.json`](payload/config/models.template.json) — с уже прописанными
+провайдерами и заглушкой `«Апикей»` вместо ключей. Существующий файл он **не трогает**.
+
+Останется открыть файл и заменить три заглушки своими ключами:
+
+```powershell
+notepad "$env:USERPROFILE\.pi\agent\models.json"
+pi --list-models
+```
+
+Провайдеры в шаблоне:
+
+| provider | baseUrl | модели |
+|---|---|---|
+| `davinchi` | `https://davinchi-crypto.com/mcp/kiborg/v1` | `Kibborg_Flash_v5.7` |
+| `deepseek-anthropic` | `https://api.deepseek.com/anthropic` | `deepseek-flash`, `deepseek-v4-pro` |
+| `deepseek-abliterated` | `https://api.munito.ai/inference` | `munito/deepseek-v4.1-flash-1017-abliterated` |
+
+Затем в pi: `/model` → выбрать модель → `Ctrl+S` (сделать по умолчанию).
+
+### Свой провайдер вместо шаблона
+
 pi работает с любым OpenAI-совместимым API. Пример локального провайдера — `config/models.example.json`
 (в нём `http://127.0.0.1:8091/v1` и модель `Kibborg_Flash_v5.7` — замените на свои).
 
@@ -492,7 +516,11 @@ pi работает с любым OpenAI-совместимым API. Приме�
 }
 ```
 
-Затем в pi: `/model` → выбрать провайдера и модель.
+Если шаблон не нужен вовсе, поставьте сборку с ключом `-NoModels`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1 -NoModels
+```
 
 ---
 
