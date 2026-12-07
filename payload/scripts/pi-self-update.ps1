@@ -82,6 +82,27 @@ function Compare-Version([string]$Left, [string]$Right) {
     return 0
 }
 
+# Загрузка файла из репозитория сборки.
+# Сначала GitHub API: он отдаёт актуальное состояние ветки сразу.
+# Если API исчерпал лимит запросов (403) — откатываемся на raw, который
+# кешируется на 5 минут, зато без ограничений.
+$script:GitHubApi = 'https://api.github.com/repos/' + $Repo + '/contents/'
+$script:GitHubHeaders = @{ 'User-Agent' = 'PiPharnesDaVinci'; 'Accept' = 'application/vnd.github.raw' }
+
+function Save-RepoFile([string]$RelPath, [string]$OutFile) {
+    try {
+        $apiUrl = $script:GitHubApi + $RelPath + '?ref=' + $Branch
+        Invoke-WebRequest -Uri $apiUrl -Headers $script:GitHubHeaders -OutFile $OutFile -UseBasicParsing -TimeoutSec 30
+        if ((Get-Item -LiteralPath $OutFile).Length -gt 0) { return $true }
+    } catch { }
+    try {
+        $rawUrl = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/' + $RelPath + $NoCache
+        Invoke-WebRequest -Uri $rawUrl -OutFile $OutFile -UseBasicParsing -TimeoutSec 30
+        if ((Get-Item -LiteralPath $OutFile).Length -gt 0) { return $true }
+    } catch { }
+    return $false
+}
+
 Write-Host ''
 Write-Host '  Pi Pharnes DaVinci — обновление' -ForegroundColor Magenta
 if ($Version) { Write-Host ('  версия pi: ' + $Version) -ForegroundColor DarkGray }
@@ -101,10 +122,14 @@ if (Test-Path $buildMetaFile) {
 }
 
 $remoteBuildVersion = ''
+$verTmp = Join-Path $env:TEMP ('pi-ver-' + [guid]::NewGuid().ToString('N'))
 try {
-    $resp = Invoke-WebRequest -Uri ('https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/VERSION' + $NoCache) -UseBasicParsing -TimeoutSec 20
-    $remoteBuildVersion = ([string]$resp.Content).Trim()
-} catch {
+    if (Save-RepoFile 'VERSION' $verTmp) {
+        $remoteBuildVersion = ([System.IO.File]::ReadAllText($verTmp, [System.Text.Encoding]::UTF8)).Trim()
+    }
+} catch { }
+Remove-Item -LiteralPath $verTmp -Force -ErrorAction SilentlyContinue
+if (-not $remoteBuildVersion) {
     Write-Warn2 'не удалось узнать версию в репозитории (нет сети или GitHub недоступен)'
 }
 
@@ -177,10 +202,9 @@ if (Test-Path $ru) {
 Write-Host ''
 Write-Host '== 3. Веб-поиск ==' -ForegroundColor Cyan
 $dst = Join-Path $agentDir 'extensions\websearch.ts'
-$url = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/payload/extensions/websearch.ts' + $NoCache
 try {
     $tmp = Join-Path $env:TEMP ('pi-websearch-' + [guid]::NewGuid().ToString('N') + '.ts')
-    Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
+    if (-not (Save-RepoFile 'payload/extensions/websearch.ts' $tmp)) { throw 'не удалось скачать файл' }
     if ((Get-Item $tmp).Length -lt 1000) { throw 'файл подозрительно мал' }
     if ((Test-Path $dst) -and ((Get-Sha256 $dst) -eq (Get-Sha256 $tmp))) {
         Write-Ok 'websearch.ts уже актуален'
@@ -219,10 +243,9 @@ else {
     foreach ($f in $cuFiles) {
         $tmp = $null
         $target = Join-Path $agentDir ($f.Dir + '\' + $f.Name)
-        $source = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/' + $f.Rel + $NoCache
         try {
             $tmp = Join-Path $env:TEMP ('pi-cu-' + [guid]::NewGuid().ToString('N'))
-            Invoke-WebRequest -Uri $source -OutFile $tmp -UseBasicParsing
+            if (-not (Save-RepoFile $f.Rel $tmp)) { throw 'не удалось скачать файл' }
             if ((Get-Item $tmp).Length -lt 500) { throw 'файл подозрительно мал' }
             if ((Test-Path $target) -and ((Get-Sha256 $target) -eq (Get-Sha256 $tmp))) {
                 Write-Ok ($f.Name + ' уже актуален')
@@ -255,8 +278,9 @@ else {
     try {
         New-Item -ItemType Directory -Path $cpTemp -Force | Out-Null
         foreach ($name in $cpFiles) {
-            $url = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/payload/extras/copy-path/' + $name + $NoCache
-            Invoke-WebRequest -Uri $url -OutFile (Join-Path $cpTemp $name) -UseBasicParsing
+            if (-not (Save-RepoFile ('payload/extras/copy-path/' + $name) (Join-Path $cpTemp $name))) {
+                throw ('не удалось скачать ' + $name)
+            }
         }
         & (Join-Path $cpTemp 'install-copy-path.ps1') -Quiet
         if (Test-Path -LiteralPath $cpDir) {

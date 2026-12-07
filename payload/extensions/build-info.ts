@@ -12,7 +12,12 @@ import path from 'node:path';
 const AGENT_DIR = path.join(os.homedir(), '.pi', 'agent');
 const LOCAL_FILE = path.join(AGENT_DIR, 'build-version.json');
 const UPDATER = path.join(AGENT_DIR, 'scripts', 'pi-self-update.ps1');
-const REMOTE_VERSION = 'https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/VERSION';
+
+// Версию читаем через API GitHub: raw кешируется на 5 минут, и сразу после
+// публикации обновление «не видит» новую версию. API отдаёт состояние ветки.
+const REMOTE_VERSION_API = 'https://api.github.com/repos/Ydjin1984/Pi_Pharnes_DaVinci/contents/VERSION?ref=main';
+const REMOTE_VERSION_RAW = 'https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/VERSION';
+const GH_HEADERS = { 'User-Agent': 'PiPharnesDaVinci', 'Accept': 'application/vnd.github.raw' };
 
 function readLocal() {
   try {
@@ -37,14 +42,18 @@ function compare(a, b) {
 
 async function fetchRemoteVersion() {
   try {
-    // GitHub raw кеширует ответы на несколько минут: без уникального параметра
-    // только что запушенная версия не видна.
-    const res = await fetch(REMOTE_VERSION + '?t=' + Date.now(), { signal: AbortSignal.timeout(15000) });
-    if (!res.ok) return null;
-    return (await res.text()).trim();
+    const res = await fetch(REMOTE_VERSION_API, { headers: GH_HEADERS, signal: AbortSignal.timeout(15000) });
+    if (res.ok) return (await res.text()).trim();
   } catch {
-    return null;
+    // нет сети или API недоступен — пробуем raw
   }
+  try {
+    const res = await fetch(REMOTE_VERSION_RAW + '?t=' + Date.now(), { signal: AbortSignal.timeout(15000) });
+    if (res.ok) return (await res.text()).trim();
+  } catch {
+    // остаётся только сообщить, что проверить не удалось
+  }
+  return null;
 }
 
 function runUpdater() {
@@ -56,8 +65,13 @@ function runUpdater() {
     let out = '';
     let child;
     try {
+      // Кодировку задаём до запуска сценария: при перенаправлении вывода
+      // PowerShell 5.1 пишет в кодировке консоли (cp866), и русский текст
+      // приходит в Node как мусор.
+      const quoted = UPDATER.replace(/'/g, "''");
+      const command = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; & '" + quoted + "' -BuildOnly";
       child = spawn(process.env.PI_UIA_POWERSHELL || 'powershell.exe',
-        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', UPDATER, '-SkipNpm'],
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
         { windowsHide: true });
     } catch (e) {
       resolve({ ok: false, out: e.message });
