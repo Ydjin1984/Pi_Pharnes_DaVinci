@@ -43,13 +43,13 @@ function compare(a, b) {
 async function fetchRemoteVersion() {
   try {
     const res = await fetch(REMOTE_VERSION_API, { headers: GH_HEADERS, signal: AbortSignal.timeout(15000) });
-    if (res.ok) return (await res.text()).trim();
+    if (res.ok) return { version: (await res.text()).trim(), source: 'api' };
   } catch {
     // нет сети или API недоступен — пробуем raw
   }
   try {
     const res = await fetch(REMOTE_VERSION_RAW + '?t=' + Date.now(), { signal: AbortSignal.timeout(15000) });
-    if (res.ok) return (await res.text()).trim();
+    if (res.ok) return { version: (await res.text()).trim(), source: 'raw' };
   } catch {
     // остаётся только сообщить, что проверить не удалось
   }
@@ -119,13 +119,20 @@ export default function (pi) {
       }
 
       const local = readLocal();
-      const remote = await fetchRemoteVersion();
+      const info = await fetchRemoteVersion();
 
-      if (!remote) {
+      if (!info) {
         ctx.ui.notify('Версия сборки: ' + (local ? local.version : 'неизвестна') +
           '\nНе удалось проверить обновления — нет сети или GitHub недоступен.', 'warning');
         return;
       }
+
+      const remote = info.version;
+      // Если версию дал резервный raw-канал, кеш GitHub мог отдать старое
+      // состояние — об этом честнее сказать, чем молча показать «последняя».
+      const stale = info.source === 'raw'
+        ? '\n\nПроверено по резервному каналу (API исчерпал лимит запросов): GitHub кеширует до 5 минут.'
+        : '';
 
       if (!local) {
         ctx.ui.notify('Версия установленной сборки неизвестна (установлена до версионирования).\n' +
@@ -140,7 +147,7 @@ export default function (pi) {
       }
 
       const when = local.installedAt ? '\nУстановлена: ' + String(local.installedAt).slice(0, 19).replace('T', ' ') : '';
-      ctx.ui.notify('Сборка ' + local.version + ' — последняя.' + when, 'info');
+      ctx.ui.notify('Сборка ' + local.version + ' — последняя.' + when + stale, 'info');
     }
   });
 }

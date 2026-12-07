@@ -89,16 +89,18 @@ function Compare-Version([string]$Left, [string]$Right) {
 $script:GitHubApi = 'https://api.github.com/repos/' + $Repo + '/contents/'
 $script:GitHubHeaders = @{ 'User-Agent' = 'PiPharnesDaVinci'; 'Accept' = 'application/vnd.github.raw' }
 
+$script:LastFetchSource = ''
 function Save-RepoFile([string]$RelPath, [string]$OutFile) {
+    $script:LastFetchSource = ''
     try {
         $apiUrl = $script:GitHubApi + $RelPath + '?ref=' + $Branch
         Invoke-WebRequest -Uri $apiUrl -Headers $script:GitHubHeaders -OutFile $OutFile -UseBasicParsing -TimeoutSec 30
-        if ((Get-Item -LiteralPath $OutFile).Length -gt 0) { return $true }
+        if ((Get-Item -LiteralPath $OutFile).Length -gt 0) { $script:LastFetchSource = 'api'; return $true }
     } catch { }
     try {
         $rawUrl = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/' + $RelPath + $NoCache
         Invoke-WebRequest -Uri $rawUrl -OutFile $OutFile -UseBasicParsing -TimeoutSec 30
-        if ((Get-Item -LiteralPath $OutFile).Length -gt 0) { return $true }
+        if ((Get-Item -LiteralPath $OutFile).Length -gt 0) { $script:LastFetchSource = 'raw'; return $true }
     } catch { }
     return $false
 }
@@ -122,10 +124,12 @@ if (Test-Path $buildMetaFile) {
 }
 
 $remoteBuildVersion = ''
+$remoteBuildSource = ''
 $verTmp = Join-Path $env:TEMP ('pi-ver-' + [guid]::NewGuid().ToString('N'))
 try {
     if (Save-RepoFile 'VERSION' $verTmp) {
         $remoteBuildVersion = ([System.IO.File]::ReadAllText($verTmp, [System.Text.Encoding]::UTF8)).Trim()
+        $remoteBuildSource = $script:LastFetchSource
     }
 } catch { }
 Remove-Item -LiteralPath $verTmp -Force -ErrorAction SilentlyContinue
@@ -138,7 +142,11 @@ if ($remoteBuildVersion) {
         Write-Ok ('установлена сборка без версии -> ' + $remoteBuildVersion)
     } elseif ($localBuildVersion -eq $remoteBuildVersion) {
         Write-Ok ('сборка ' + $localBuildVersion + ' — уже последняя')
-        Write-Note 'GitHub кеширует файлы до 5 минут: если обновление вышло только что, повторите позже'
+        if ($remoteBuildSource -eq 'raw') {
+            Write-Note 'версия прочитана резервным каналом (API исчерпал лимит): GitHub кеширует до 5 минут'
+        } else {
+            Write-Note 'если обновление вышло только что, повторите через минуту'
+        }
     } elseif ((Compare-Version $remoteBuildVersion $localBuildVersion) -lt 0) {
         # GitHub отдаёт raw с кешем: сразу после публикации может вернуться
         # старая версия. Понижать версию из-за кеша нельзя.
