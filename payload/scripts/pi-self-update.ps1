@@ -137,10 +137,11 @@ if ($env:OS -ne 'Windows_NT') {
 }
 else {
     $cuFiles = @(
-        @{ Rel = 'payload/extensions/computer-use.ts';  Dir = 'extensions'; Name = 'computer-use.ts' },
-        @{ Rel = 'payload/scripts/win-uia.ps1';         Dir = 'scripts';    Name = 'win-uia.ps1' },
-        @{ Rel = 'payload/scripts/win-uia-hotkey.ps1';  Dir = 'scripts';    Name = 'win-uia-hotkey.ps1' },
-        @{ Rel = 'payload/scripts/win-uia-selftest.ps1'; Dir = 'scripts';   Name = 'win-uia-selftest.ps1' }
+        @{ Rel = 'payload/extensions/computer-use.ts';   Dir = 'extensions';         Name = 'computer-use.ts' },
+        @{ Rel = 'payload/scripts/win-uia.ps1';          Dir = 'scripts';            Name = 'win-uia.ps1' },
+        @{ Rel = 'payload/scripts/win-uia-hotkey.ps1';   Dir = 'scripts';            Name = 'win-uia-hotkey.ps1' },
+        @{ Rel = 'payload/scripts/win-uia-selftest.ps1'; Dir = 'scripts';            Name = 'win-uia-selftest.ps1' },
+        @{ Rel = 'payload/skills/computer-use/SKILL.md'; Dir = 'skills/computer-use'; Name = 'SKILL.md' }
     )
     foreach ($f in $cuFiles) {
         $tmp = $null

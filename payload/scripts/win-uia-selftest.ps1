@@ -144,7 +144,21 @@ try {
         Write-Fail ('на дисплее не 77. Прочитано: ' + ($read.lines -join ' | '))
     }
 
-    # 9. Снимок экрана
+    # 9. Распознавание текста
+    Write-Head 'Распознавание текста'
+    if ($state.capability.ocr) {
+        $ocr = Invoke-Engine 'ocr' ([ordered]@{ window = 'Калькулятор'; max_words = 60 })
+        if ($ocr.words -gt 0) {
+            Write-Pass ('распознано слов: ' + $ocr.words + ', движок: ' + $ocr.engine + ', захват: ' + $ocr.capture)
+            Write-Note 'у Калькулятора разреженные одиночные цифры — худший случай для OCR; текст и подписи читаются'
+        } else {
+            Write-Fail 'распознавание не вернуло ни одного слова'
+        }
+    } else {
+        Write-Fail 'в системе нет языкового пакета OCR (Параметры → Время и язык → Язык)'
+    }
+
+    # 10. Снимок экрана
     Write-Head 'Снимок экрана'
     $shot = Invoke-Engine 'screenshot' ([ordered]@{ window = 'Калькулятор'; annotate = $true; max_width = 600 })
     if ($shot.bytes -gt 1000 -and $shot.image.Length -gt 1000) {

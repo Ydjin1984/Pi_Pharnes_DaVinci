@@ -148,7 +148,10 @@ if ($DryRun) {
         else      { Write-Dry 'скопировать payload/extensions/computer-use.ts в ~/.pi/agent/extensions/' }
     }
     Write-Step 5 'Инструменты сборки'
-    Write-Dry 'скопировать pi-ru-commands.mjs, pi-self-update.ps1, check-integrity.mjs, win-uia.ps1 и win-uia-hotkey.ps1 в ~/.pi/agent/scripts/'
+    Write-Dry 'скопировать pi-ru-commands.mjs, pi-self-update.ps1, check-integrity.mjs, win-uia.ps1, win-uia-hotkey.ps1 и win-uia-selftest.ps1 в ~/.pi/agent/scripts/'
+    if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
+        Write-Dry 'скопировать навык computer-use в ~/.pi/agent/skills/computer-use/'
+    }
     Write-Step 6 'Конфигурация'
     if ($src) { Write-Dry ("node " + (Join-Path $src 'payload\scripts\pi-configure.mjs') + " --templates " + (Join-Path $src 'payload\config')) }
     else      { Write-Dry 'node payload/scripts/pi-configure.mjs --templates payload/config' }
@@ -236,6 +239,25 @@ foreach ($item in @(
     } else {
         Copy-Item $from $to -Force
         Write-Ok ($item.Name + ' установлен')
+    }
+}
+
+# Навык: подробные инструкции по управлению компьютером. pi показывает модели
+# только название и описание, а полный текст загружает по необходимости.
+if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
+    $skillSrc = Join-Path $src 'payload\skills\computer-use\SKILL.md'
+    if (Test-Path $skillSrc) {
+        $skillDir = Join-Path $agentDir 'skills\computer-use'
+        if (-not (Test-Path $skillDir)) { New-Item -ItemType Directory -Path $skillDir -Force | Out-Null }
+        $skillDst = Join-Path $skillDir 'SKILL.md'
+        if ((Test-Path $skillDst) -and ((Get-Sha256 $skillDst) -eq (Get-Sha256 $skillSrc))) {
+            Write-Ok 'навык computer-use уже установлен'
+        } else {
+            Copy-Item $skillSrc $skillDst -Force
+            Write-Ok 'навык computer-use установлен'
+        }
+    } else {
+        Write-Warn2 'не найден payload\skills\computer-use\SKILL.md'
     }
 }
 

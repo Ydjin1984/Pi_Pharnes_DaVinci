@@ -88,6 +88,11 @@ $script:WinElements = @{}      # hwnd -> @{ e1 -> @{ path; rid; aid; name; type;
 $script:LogPath = $LogPath
 $script:StartTime = Get-Date
 
+# Распознавание текста грузится лениво: если им не пользуются, WinRT не трогаем.
+$script:OcrTried = $false
+$script:OcrEngine = $null
+$script:OcrAsTask = $null
+
 function Write-Log([string]$Op, [bool]$Ok, [int]$Ms, [string]$Note) {
     if (-not $script:LogPath) { return }
     try {
@@ -510,18 +515,248 @@ function Get-WindowElements($Win, [int]$MaxNodes, [bool]$InteractiveOnly, [int]$
         }
     }
 
+    # Совсем пусто (игра, Citrix, саморисованный интерфейс) — распознаём текст
+    # с картинки. Дороже (~100-400 мс), поэтому только как последний шаг.
+    # Порог «<= 1»: у окна без содержимого в дереве остаётся только оно само.
+    $ocrText = ''
+    if ($elements.Count -le 1) {
+        $ocr = Get-OcrElements $Win $MaxNodes 1
+        if ($null -ne $ocr -and $ocr.Elements.Count -gt 0) {
+            $mode = 'ocr'
+            foreach ($rec in $ocr.Elements) { [void]$elements.Add($rec) }
+            foreach ($k in $ocr.Store.Keys) { $store[$k] = $ocr.Store[$k] }
+            foreach ($ln in $ocr.Lines) { [void]$lines.Add($ln) }
+            $ocrText = $ocr.Text
+        }
+    }
+
     $script:WinElements[[string]$Win.hwnd] = $store
 
     return [ordered]@{
-        mode     = $mode
-        elements = $elements
-        lines    = $lines
-        visited  = $tree.Visited
+        mode      = $mode
+        elements  = $elements
+        lines     = $lines
+        ocrText   = $ocrText
+        visited   = $tree.Visited
         truncated = $tree.Truncated
     }
 }
 
-# --- разрешение цели --------------------------------------------------------
+# --- распознавание текста на картинке ---------------------------------------
+#
+# Последний резерв: когда дерево доступности пустое и точки ничего не дают
+# (игры, Citrix/RDP, саморисованные интерфейсы), текст окна можно распознать
+# и получить координаты слов — чтобы нажимать по смыслу, а не наугад.
+# Используется встроенный движок Windows (Windows.Media.Ocr), ничего ставить не надо.
+
+function Initialize-Ocr {
+    if (-not $script:OcrTried) {
+        $script:OcrTried = $true
+        try {
+            Add-Type -AssemblyName System.Runtime.WindowsRuntime
+            $script:OcrAsTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+                $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+            })[0]
+
+            [void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+            [void][Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
+            [void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+            [void][Windows.Globalization.Language, Windows.Foundation, ContentType = WindowsRuntime]
+
+            $engine = $null
+            try { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() } catch { }
+            if ($null -eq $engine) {
+                foreach ($tag in @('ru', 'en-US')) {
+                    try {
+                        $lang = New-Object Windows.Globalization.Language $tag
+                        $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+                        if ($null -ne $engine) { break }
+                    } catch { }
+                }
+            }
+            $script:OcrEngine = $engine
+        } catch {
+            $script:OcrEngine = $null
+        }
+    }
+    return $script:OcrEngine
+}
+
+function Await-WinRt($op, $type) {
+    $task = $script:OcrAsTask.MakeGenericMethod($type).Invoke($null, @($op))
+    $task.Wait(-1) | Out-Null
+    return $task.Result
+}
+
+# Снимок окна для распознавания. Когда окно на переднем плане, берём реальные
+# пиксели с экрана: PrintWindow у UWP/WinUI3 иногда отдаёт недорисованное окно,
+# и OCR видит только верхнюю часть.
+function New-OcrBitmap([IntPtr]$Hwnd, [int]$Width, [int]$Height, [bool]$FromScreen) {
+    $r = New-Object W32+RECT
+    [void][W32]::GetWindowRect($Hwnd, [ref]$r)
+
+    if ($FromScreen) {
+        $bmp = New-Object System.Drawing.Bitmap($Width, $Height)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        try { $g.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size($Width, $Height))) } catch { }
+        $g.Dispose()
+        return $bmp
+    }
+
+    $bmp = New-Object System.Drawing.Bitmap($Width, $Height)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $hdc = $g.GetHdc()
+    $ok = $false
+    try { $ok = [W32]::PrintWindow($Hwnd, $hdc, 2) } catch { $ok = $false }
+    $g.ReleaseHdc($hdc)
+    $g.Dispose()
+    if ($ok) { return $bmp }
+    $bmp.Dispose()
+    return $null
+}
+
+function Invoke-OcrOnBitmap($Engine, $Bitmap) {
+    $tmp = Join-Path $env:TEMP ('pi-ocr-' + [guid]::NewGuid().ToString('N') + '.png')
+    $Bitmap.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
+    try {
+        $file = Await-WinRt ([Windows.Storage.StorageFile]::GetFileFromPathAsync($tmp)) ([Windows.Storage.StorageFile])
+        $stream = Await-WinRt ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+        $decoder = Await-WinRt ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+        $bitmap = Await-WinRt ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+        return Await-WinRt ($Engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+    } catch {
+        return $null
+    } finally {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Снимает окно целиком (не ужимая — координаты слов должны совпадать с экраном)
+# и возвращает распознанные слова с прямоугольниками в координатах экрана.
+function Get-OcrElements($Win, [int]$MaxWords, [double]$Scale) {
+    $engine = Initialize-Ocr
+    if ($null -eq $engine) { return $null }
+    if ($null -eq $Scale -or $Scale -lt 1) { $Scale = 1 }
+
+    $hwnd = [IntPtr][int64]$Win.hwnd
+    $r = New-Object W32+RECT
+    [void][W32]::GetWindowRect($hwnd, [ref]$r)
+    $w = $r.Right - $r.Left
+    $h = $r.Bottom - $r.Top
+    if ($w -le 0 -or $h -le 0) { return $null }
+
+    # Мелкий текст движок Windows читает плохо — увеличение помогает.
+    # Координаты после увеличения делим обратно, чтобы они остались экранными.
+    $coordDiv = 1.0
+    if ($Scale -gt 1) {
+        $w = [int]($w * $Scale)
+        $h = [int]($h * $Scale)
+        $coordDiv = $Scale
+    }
+
+    $isForeground = ([W32]::GetForegroundWindow() -eq $hwnd)
+    $ocrResult = $null
+
+    $bmp = New-OcrBitmap $hwnd ([int]($w / $coordDiv)) ([int]($h / $coordDiv)) $isForeground
+    if ($null -ne $bmp) {
+        if ($coordDiv -gt 1) {
+            $big = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+            $g = [System.Drawing.Graphics]::FromImage($big)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.Clear([System.Drawing.Color]::White)
+            $g.DrawImage($bmp, 0, 0, $w, $h)
+            $g.Dispose()
+            $bmp.Dispose()
+            $bmp = $big
+        }
+        $ocrResult = Invoke-OcrOnBitmap $engine $bmp
+        $bmp.Dispose()
+    }
+
+    # Пустой результат — пробуем другим способом захвата: у одних приложений
+    # недорисовывается PrintWindow, у других окно перекрыто.
+    $wordCount = 0
+    if ($null -ne $ocrResult) { foreach ($ln in $ocrResult.Lines) { $wordCount++ } }
+    if ($wordCount -eq 0 -or $null -eq $ocrResult) {
+        $bmp2 = New-OcrBitmap $hwnd ([int]($w / $coordDiv)) ([int]($h / $coordDiv)) (-not $isForeground)
+        if ($null -ne $bmp2) {
+            $second = Invoke-OcrOnBitmap $engine $bmp2
+            $bmp2.Dispose()
+            if ($null -ne $second) { $ocrResult = $second }
+        }
+    }
+
+    if ($null -eq $ocrResult) { return $null }
+
+    $elements = New-Object System.Collections.ArrayList
+    $store = @{}
+    $lines = New-Object System.Collections.ArrayList
+    $fullText = New-Object System.Collections.ArrayList
+    $idx = 0
+
+    foreach ($line in $ocrResult.Lines) {
+        [void]$fullText.Add("$($line.Text)")
+
+        $words = @()
+        foreach ($word in $line.Words) { $words += $word }
+
+        foreach ($word in $words) {
+            if ($idx -ge $MaxWords) { break }
+            $br = $word.BoundingRect
+            $idx++
+            $eid = 't' + $idx
+            $rect = @(
+                [int]($r.Left + ($br.X / $coordDiv)),
+                [int]($r.Top + ($br.Y / $coordDiv)),
+                [int]($br.Width / $coordDiv),
+                [int]($br.Height / $coordDiv)
+            )
+            if ($rect[2] -lt 2 -or $rect[3] -lt 2) { $idx--; continue }
+
+            $rec = [pscustomobject]@{
+                eid       = $eid
+                type      = 'Text'
+                name      = "$($word.Text)"
+                aid       = ''
+                cls       = ''
+                level     = 0
+                rect      = $rect
+                enabled   = $true
+                offscreen = $false
+                password  = $false
+                value     = $null
+                checked   = $false
+                expanded  = $false
+                actions   = @('click')
+            }
+            [void]$elements.Add($rec)
+            [void]$lines.Add(('  ' + $eid + ' "' + $word.Text + '"'))
+            $store[$eid] = [pscustomobject]@{
+                path = ''
+                rid  = ''
+                aid  = ''
+                name = "$($word.Text)"
+                type = 'Text'
+                cls  = ''
+                rect = $rect
+                from = 'ocr'
+            }
+        }
+        if ($idx -ge $MaxWords) { break }
+    }
+
+    return @{
+        Elements = $elements
+        Store    = $store
+        Lines    = $lines
+        Text     = ($fullText -join "`n")
+        Engine   = $engine.RecognizerLanguage.LanguageTag
+        Words    = $elements.Count
+        Scale    = $coordDiv
+        Capture  = $(if ($isForeground) { 'экран' } else { 'PrintWindow' })
+    }
+}
+
 
 function Find-ElementInWindow([IntPtr]$Hwnd, [string]$Aid, [string]$Name, [string]$Type) {
     try { $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd) } catch { return $null }
@@ -599,6 +834,12 @@ function Resolve-Target($Req) {
         }
         if ($null -eq $store) { Fail 'ELEMENT_GONE' ("элемент " + $eid + " неизвестен — сделайте снимок окна") }
 
+        # Распознанное слово не имеет элемента доступности — это просто прямоугольник
+        # на экране, поэтому нажимаем по координатам.
+        if ($store.from -eq 'ocr') {
+            return @{ Element = $null; Store = $store; Hwnd = $hwnd }
+        }
+
         if ($store.from -eq 'point' -or $store.path -eq '') {
             $el = Resolve-ElementAtPoint $store
         } else {
@@ -637,9 +878,10 @@ function Op-Ping($Req) {
 
 function Op-State($Req) {
     $all = Update-WindowList
+    $ocrReady = ($null -ne (Initialize-Ocr))
     return [ordered]@{
         engine     = 'win-uia'
-        version    = 2
+        version    = 3
         powershell = $PSVersionTable.PSVersion.ToString()
         windows    = $all.Count
         uptime_s   = [int]((Get-Date) - $script:StartTime).TotalSeconds
@@ -649,7 +891,8 @@ function Op-State($Req) {
             pointGrid   = $true
             printwindow = $true
             keyboard    = $true
-            ocr         = $false
+            ocr         = $ocrReady
+            ocrLanguage = $(if ($ocrReady) { $script:OcrEngine.RecognizerLanguage.LanguageTag } else { '' })
         }
     }
 }
@@ -704,9 +947,11 @@ function Op-Snapshot($Req) {
     $hollow = ($bag.elements.Count -eq 0)
     $hint = ''
     if ($hollow) {
-        $hint = 'Элементы недоступны ни деревом, ни точками (игра, Citrix, защищённый интерфейс). Используйте computer_screenshot с annotate=true, затем computer_click по координатам и computer_key.'
+        $hint = 'Элементы недоступны ни деревом, ни точками, ни распознаванием текста (игра, Citrix, защищённый интерфейс). Используйте computer_screenshot с annotate=true, затем computer_click по координатам и computer_key.'
     } elseif ($bag.mode -eq 'points') {
         $hint = 'Дерево доступности этого окна пустое — элементы найдены опросом точек. Идентификаторы работают, но порядок может меняться после перерисовки.'
+    } elseif ($bag.mode -eq 'ocr') {
+        $hint = 'Интерфейс не отдаёт элементы — текст распознан с картинки. Идентификаторы t1, t2… это слова: по ним можно нажимать, они кликаются по координатам. Надёжнее всего сочетать с computer_key (Tab, Alt-меню).'
     }
 
     return [ordered]@{
@@ -717,8 +962,46 @@ function Op-Snapshot($Req) {
         truncated = $bag.truncated
         hollow    = $hollow
         hint      = $hint
+        ocr_text  = $bag.ocrText
         elements  = $bag.elements
         text      = $text
+    }
+}
+
+function Op-Ocr($Req) {
+    $win = Resolve-Window $Req.window
+    if ($win.minimized) { Fail 'WINDOW_MINIMIZED' 'окно свёрнуто — сначала вызовите computer_focus' }
+
+    $maxWords = 300
+    if ($null -ne $Req.max_words) { $maxWords = [int]$Req.max_words }
+    if ($maxWords -lt 10) { $maxWords = 10 }
+    if ($maxWords -gt 1200) { $maxWords = 1200 }
+
+    $scale = 1.0
+    if ($null -ne $Req.scale) { $scale = [double]$Req.scale }
+    if ($scale -lt 1) { $scale = 1 }
+    if ($scale -gt 4) { $scale = 4 }
+
+    $ocr = Get-OcrElements $win $maxWords $scale
+    if ($null -eq $ocr) {
+        Fail 'OCR_UNAVAILABLE' 'распознавание текста недоступно: в Windows не установлен языковой пакет OCR (Параметры → Время и язык → Язык → Дополнительно)'
+    }
+
+    # Сливаем с уже известными элементами окна: e-идентификаторы остаются рабочими,
+    # к ним добавляются t-идентификаторы слов.
+    $bag = @{}
+    if ($script:WinElements.ContainsKey([string]$win.hwnd)) { $bag = $script:WinElements[[string]$win.hwnd] }
+    foreach ($k in $ocr.Store.Keys) { $bag[$k] = $ocr.Store[$k] }
+    $script:WinElements[[string]$win.hwnd] = $bag
+
+    return [ordered]@{
+        window   = [ordered]@{ id = $win.id; title = $win.title }
+        engine   = $ocr.Engine
+        words    = $ocr.Words
+        scale    = $ocr.Scale
+        capture  = $ocr.Capture
+        elements = $ocr.Elements
+        text     = "Распознанный текст:`n`n" + $ocr.Text + "`n`nСлова (можно нажимать по идентификатору):`n" + ($ocr.Lines -join "`n")
     }
 }
 
@@ -830,6 +1113,16 @@ function Op-Click($Req) {
     $store = $t.Store
     $label = ''
     if ($store) { $label = $store.name }
+
+    # Распознанное слово: элемента доступности нет, есть только прямоугольник.
+    if ($null -eq $el) {
+        $rr = $store.rect
+        if ($rr[2] -le 0 -or $rr[3] -le 0) { Fail 'NO_RECT' 'у распознанного слова нет координат' }
+        $px = [int]($rr[0] + $rr[2] / 2)
+        $py = [int]($rr[1] + $rr[3] / 2)
+        Do-MouseClick $px $py $button $double
+        return [ordered]@{ acted = 'mouse'; element = $store.eid; name = $label; at = @($px, $py); how = 'клик по распознанному слову' }
+    }
 
     # Паттерн UIA: не двигает мышь, не крадёт фокус, работает поверх всплывших окон.
     if (-not $forceMouse) {
@@ -1297,6 +1590,7 @@ function Invoke-Op($Req) {
         'scroll' { return Op-Scroll $Req }
         'read' { return Op-Read $Req }
         'find' { return Op-Find $Req }
+        'ocr' { return Op-Ocr $Req }
         'screenshot' { return Op-Screenshot $Req }
         'focus' { return Op-Focus $Req }
         'wait' { return Op-Wait $Req }

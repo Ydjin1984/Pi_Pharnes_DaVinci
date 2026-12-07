@@ -243,7 +243,10 @@ const ACTION_NAMES = {
 function header(r) {
   const bits = [];
   if (r.window) bits.push((r.window.id || '') + ' «' + (r.window.title || '') + '»');
-  if (r.mode) bits.push('обход: ' + (r.mode === 'points' ? 'сеткой точек' : 'деревом'));
+  if (r.mode) {
+    const how = r.mode === 'points' ? 'сеткой точек' : (r.mode === 'ocr' ? 'распознаванием текста' : 'деревом элементов');
+    bits.push('обход: ' + how);
+  }
   if (typeof r.shown === 'number' && typeof r.nodes === 'number') bits.push('показано ' + r.shown + ' из ' + r.nodes);
   if (r.truncated) bits.push('обрезано');
   return bits.join(' · ');
@@ -276,7 +279,8 @@ export default function (pi) {
       'Показать интерактивные элементы окна: кнопки, поля, списки, меню, вкладки. Каждый элемент получает идентификатор e1, e2… — по нему потом нажимайте и вводите текст. Это основной способ «увидеть» программу: он точнее и дешевле скриншота.\n' +
       'Если after_action=true, в ответе будет только то, что изменилось после прошлого снимка этого окна.\n' +
       'Если mode=points — у окна пустое дерево доступности, элементы найдены опросом точек; всё работает, но после перерисовки лучше сделать снимок заново.\n' +
-      'Если hollow=true — элементов не видно совсем: переходите на computer_screenshot с annotate=true.',
+      'Если mode=ocr — интерфейс не отдаёт элементы вообще: текст распознан с картинки и возвращён словами t1, t2… По ним можно нажимать.\n' +
+      'Если hollow=true — не видно даже текста: переходите на computer_screenshot с annotate=true.',
     parameters: {
       type: 'object',
       properties: {
@@ -301,8 +305,9 @@ export default function (pi) {
         body = r.text || '(пусто)';
       }
       const head = header(r);
+      const ocrPart = r.ocr_text ? '\n\nРаспознанный текст:\n' + r.ocr_text : '';
       const hint = r.hint ? '\n\n' + r.hint : '';
-      return { content: [text(head + '\n\n' + body + hint)], details: r };
+      return { content: [text(head + '\n\n' + body + ocrPart + hint)], details: r };
     }
   });
 
@@ -343,6 +348,30 @@ export default function (pi) {
         return { content: [text('Не найдено: "' + params.text + '". Сделайте computer_snapshot или computer_screenshot annotate=true.')], details: r };
       }
       return { content: [text('Найдено: ' + r.count + '\n\n' + r.text)], details: r };
+    }
+  });
+
+  pi.registerTool({
+    name: 'computer_ocr',
+    label: 'computer_ocr',
+    description:
+      'Распознать текст на окне с картинки и получить слова как кликабельные элементы t1, t2… — с координатами.\n' +
+      'Нужно, когда интерфейс не отдаёт элементы доступности: игры, Citrix/RDP, саморисованные интерфейсы, PDF-подобные окна.\n' +
+      'Возвращает и сплошной текст (удобно прочитать), и слова (удобно нажать).\n' +
+      'Если текст мелкий и распознаётся плохо — повторите с scale=2 или 3.',
+    parameters: {
+      type: 'object',
+      properties: {
+        window: { type: 'string', description: 'Окно: w1, часть заголовка или имя программы. Пусто — активное.' },
+        max_words: { type: 'integer', description: 'Сколько слов вернуть (по умолчанию 300).', minimum: 10, maximum: 1200 },
+        scale: { type: 'number', description: 'Увеличение картинки перед распознаванием, 1–4. Помогает на мелком тексте.', minimum: 1, maximum: 4 }
+      },
+      required: []
+    },
+    execute: async function (toolCallId, params) {
+      const r = await call('ocr', { window: params.window, max_words: params.max_words, scale: params.scale }, 30000);
+      const head = 'окно «' + r.window.title + '» · слов: ' + r.words + ' · движок: ' + r.engine + ' · увеличение: ' + r.scale;
+      return { content: [text(head + '\n\n' + r.text)], details: { window: r.window, words: r.words, engine: r.engine, scale: r.scale, capture: r.capture, elements: r.elements } };
     }
   });
 
