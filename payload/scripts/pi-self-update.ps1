@@ -181,6 +181,7 @@ if ($env:OS -ne 'Windows_NT') {
 else {
     $cuFiles = @(
         @{ Rel = 'payload/extensions/computer-use.ts';   Dir = 'extensions';         Name = 'computer-use.ts' },
+        @{ Rel = 'payload/extensions/build-info.ts';     Dir = 'extensions';         Name = 'build-info.ts' },
         @{ Rel = 'payload/scripts/win-uia.ps1';          Dir = 'scripts';            Name = 'win-uia.ps1' },
         @{ Rel = 'payload/scripts/win-uia-hotkey.ps1';   Dir = 'scripts';            Name = 'win-uia-hotkey.ps1' },
         @{ Rel = 'payload/scripts/win-uia-selftest.ps1'; Dir = 'scripts';            Name = 'win-uia-selftest.ps1' },
