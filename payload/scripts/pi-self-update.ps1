@@ -6,7 +6,8 @@
     1) ставит новую версию pi (npm install -g {installSpec});
     2) заново применяет русское меню слэш-команд;
     3) обновляет расширение веб-поиска из репозитория сборки;
-    4) обновляет пункты "Скопировать полный/относительный путь" в меню Проводника.
+    4) обновляет движок управления компьютером (расширение и скрипты);
+    5) обновляет пункты "Скопировать полный/относительный путь" в меню Проводника.
 
     Параметры подставляет сам pi:
       {installSpec} = @earendil-works/pi-coding-agent@<версия>
@@ -128,9 +129,48 @@ try {
     Write-Note 'оставлен текущий файл'
 }
 
-# --- 4. Копирование пути ---------------------------------------------------
+# --- 4. Управление компьютером ---------------------------------------------
 Write-Host ''
-Write-Host '== 4. Копирование пути ==' -ForegroundColor Cyan
+Write-Host '== 4. Управление компьютером ==' -ForegroundColor Cyan
+if ($env:OS -ne 'Windows_NT') {
+    Write-Ok 'пропущено (только Windows)'
+}
+else {
+    $cuFiles = @(
+        @{ Rel = 'payload/extensions/computer-use.ts';  Dir = 'extensions'; Name = 'computer-use.ts' },
+        @{ Rel = 'payload/scripts/win-uia.ps1';         Dir = 'scripts';    Name = 'win-uia.ps1' },
+        @{ Rel = 'payload/scripts/win-uia-hotkey.ps1';  Dir = 'scripts';    Name = 'win-uia-hotkey.ps1' },
+        @{ Rel = 'payload/scripts/win-uia-selftest.ps1'; Dir = 'scripts';   Name = 'win-uia-selftest.ps1' }
+    )
+    foreach ($f in $cuFiles) {
+        $tmp = $null
+        $target = Join-Path $agentDir ($f.Dir + '\' + $f.Name)
+        $source = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/' + $f.Rel
+        try {
+            $tmp = Join-Path $env:TEMP ('pi-cu-' + [guid]::NewGuid().ToString('N'))
+            Invoke-WebRequest -Uri $source -OutFile $tmp -UseBasicParsing
+            if ((Get-Item $tmp).Length -lt 500) { throw 'файл подозрительно мал' }
+            if ((Test-Path $target) -and ((Get-Sha256 $target) -eq (Get-Sha256 $tmp))) {
+                Write-Ok ($f.Name + ' уже актуален')
+            } else {
+                $dir = Split-Path $target -Parent
+                if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+                Copy-Item $tmp $target -Force
+                Write-Ok ($f.Name + ' обновлён')
+            }
+        }
+        catch {
+            Write-Warn2 ('не удалось обновить ' + $f.Name + ': ' + $_.Exception.Message)
+        }
+        finally {
+            if ($tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        }
+    }
+}
+
+# --- 5. Копирование пути ---------------------------------------------------
+Write-Host ''
+Write-Host '== 5. Копирование пути ==' -ForegroundColor Cyan
 if ($env:OS -ne 'Windows_NT') {
     Write-Ok 'пропущено (только Windows)'
 }

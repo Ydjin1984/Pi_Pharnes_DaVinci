@@ -1,10 +1,11 @@
 ﻿#requires -version 5.1
 <#
 .SYNOPSIS
-    Pi Pharnes DaVinci — установка pi с русским меню, веб-поиском и Context7.
+    Pi Pharnes DaVinci — установка pi с русским меню, веб-поиском, Context7 и управлением компьютером.
 .DESCRIPTION
-    Ставит pi (npm), копирует расширение web_search/web_fetch и инструменты сборки
-    в ~/.pi/agent, настраивает MCP-сервер context7 и команду "pi update",
+    Ставит pi (npm), копирует расширения web_search/web_fetch и computer_*
+    (управление компьютером через UI Automation), инструменты сборки в ~/.pi/agent,
+    настраивает MCP-сервер context7 и команду "pi update",
     затем применяет перевод меню слэш-команд на русский.
 .PARAMETER SourceDir
     Каталог с исходниками (там, где лежат payload/ и install.ps1). Если не задан —
@@ -20,6 +21,9 @@
 .PARAMETER NoCopyPath
     Не добавлять в контекстное меню Проводника пункты
     "Скопировать полный путь" / "Скопировать относительный путь".
+.PARAMETER NoComputerUse
+    Не устанавливать расширение управления компьютером (computer_*): просмотр
+    окон, нажатия по элементам, ввод текста, снимки экрана. Только Windows.
 .PARAMETER DryRun
     Показать шаги без изменений.
 .EXAMPLE
@@ -35,7 +39,8 @@ param(
     [switch]$DryRun,
     [switch]$NoConfig,
     [switch]$NoHook,
-    [switch]$NoCopyPath
+    [switch]$NoCopyPath,
+    [switch]$NoComputerUse
 )
 
 $ErrorActionPreference = 'Stop'
@@ -68,7 +73,7 @@ function Write-Dry([string]$Text)   { Write-Host ("   [dry-run] " + $Text) -Fore
 
 Write-Host ''
 Write-Host '  Pi Pharnes DaVinci' -ForegroundColor Magenta
-Write-Host '  pi + веб-поиск + Context7 + русское меню' -ForegroundColor DarkGray
+Write-Host '  pi + веб-поиск + Context7 + управление компьютером + русское меню' -ForegroundColor DarkGray
 
 # --- 1. Node.js -----------------------------------------------------------
 Write-Step 1 'Проверка Node.js'
@@ -135,11 +140,15 @@ $extDir = Join-Path $agentDir 'extensions'
 $scriptsDir = Join-Path $agentDir 'scripts'
 
 if ($DryRun) {
-    Write-Step 4 'Расширение веб-поиска'
+    Write-Step 4 'Расширения pi'
     if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\websearch.ts') + " -> " + (Join-Path $extDir 'websearch.ts')) }
     else      { Write-Dry 'скопировать payload/extensions/websearch.ts в ~/.pi/agent/extensions/' }
+    if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
+        if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\computer-use.ts') + " -> " + (Join-Path $extDir 'computer-use.ts')) }
+        else      { Write-Dry 'скопировать payload/extensions/computer-use.ts в ~/.pi/agent/extensions/' }
+    }
     Write-Step 5 'Инструменты сборки'
-    Write-Dry 'скопировать pi-ru-commands.mjs, pi-self-update.ps1 и check-integrity.mjs в ~/.pi/agent/scripts/'
+    Write-Dry 'скопировать pi-ru-commands.mjs, pi-self-update.ps1, check-integrity.mjs, win-uia.ps1 и win-uia-hotkey.ps1 в ~/.pi/agent/scripts/'
     Write-Step 6 'Конфигурация'
     if ($src) { Write-Dry ("node " + (Join-Path $src 'payload\scripts\pi-configure.mjs') + " --templates " + (Join-Path $src 'payload\config')) }
     else      { Write-Dry 'node payload/scripts/pi-configure.mjs --templates payload/config' }
@@ -154,30 +163,41 @@ if ($DryRun) {
     return
 }
 
-# --- 4. Расширение веб-поиска ----------------------------------------------
-Write-Step 4 'Расширение веб-поиска'
-$srcExt = Join-Path $src 'payload\extensions\websearch.ts'
-$dstExt = Join-Path $extDir 'websearch.ts'
-
-if (-not (Test-Path $srcExt)) { throw "Не найден файл $srcExt" }
-
+# --- 4. Расширения ----------------------------------------------------------
+Write-Step 4 'Расширения pi'
 if (-not (Test-Path $extDir)) { New-Item -ItemType Directory -Path $extDir -Force | Out-Null }
 
-if (Test-Path $dstExt) {
-    $same = ((Get-Sha256 $dstExt) -eq (Get-Sha256 $srcExt))
-    if ($same -and -not $Force) {
-        Write-Ok 'websearch.ts уже установлен (без изменений)'
-    } else {
-        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-        Copy-Item $dstExt ($dstExt + '.bak-' + $stamp)
-        Copy-Item $srcExt $dstExt -Force
-        Write-Ok 'websearch.ts обновлён'
-        Write-Note ("старый файл: websearch.ts.bak-" + $stamp)
-    }
-} else {
-    Copy-Item $srcExt $dstExt -Force
-    Write-Ok 'websearch.ts установлен'
+$extensions = @(
+    @{ Name = 'websearch.ts'; Src = 'payload\extensions\websearch.ts'; Title = 'веб-поиск' }
+)
+if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
+    $extensions += @{ Name = 'computer-use.ts'; Src = 'payload\extensions\computer-use.ts'; Title = 'управление компьютером' }
 }
+
+foreach ($ext in $extensions) {
+    $srcExt = Join-Path $src $ext.Src
+    $dstExt = Join-Path $extDir $ext.Name
+    if (-not (Test-Path $srcExt)) { throw "Не найден файл $srcExt" }
+
+    if (Test-Path $dstExt) {
+        $same = ((Get-Sha256 $dstExt) -eq (Get-Sha256 $srcExt))
+        if ($same -and -not $Force) {
+            Write-Ok ($ext.Name + ' уже установлен (без изменений)')
+        } else {
+            $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+            Copy-Item $dstExt ($dstExt + '.bak-' + $stamp)
+            Copy-Item $srcExt $dstExt -Force
+            Write-Ok ($ext.Name + ' обновлён')
+            Write-Note ("старый файл: " + $ext.Name + '.bak-' + $stamp)
+        }
+    } else {
+        Copy-Item $srcExt $dstExt -Force
+        Write-Ok ($ext.Name + ' установлен (' + $ext.Title + ')')
+    }
+}
+
+if ($NoComputerUse) { Write-Note 'computer-use: пропущено (-NoComputerUse)' }
+elseif ($env:OS -ne 'Windows_NT') { Write-Note 'computer-use: только Windows — пропущено' }
 
 # --- 5. Инструменты сборки -------------------------------------------------
 Write-Step 5 'Инструменты сборки'
@@ -203,7 +223,10 @@ if (Test-Path $legacyToolsDir) {
 foreach ($item in @(
     @{ Name = 'pi-ru-commands.mjs'; Src = 'payload\scripts\pi-ru-commands.mjs' },
     @{ Name = 'pi-self-update.ps1'; Src = 'payload\scripts\pi-self-update.ps1' },
-    @{ Name = 'check-integrity.mjs'; Src = 'payload\scripts\check-integrity.mjs' }
+    @{ Name = 'check-integrity.mjs'; Src = 'payload\scripts\check-integrity.mjs' },
+    @{ Name = 'win-uia.ps1'; Src = 'payload\scripts\win-uia.ps1' },
+    @{ Name = 'win-uia-hotkey.ps1'; Src = 'payload\scripts\win-uia-hotkey.ps1' },
+    @{ Name = 'win-uia-selftest.ps1'; Src = 'payload\scripts\win-uia-selftest.ps1' }
 )) {
     $from = Join-Path $src $item.Src
     $to = Join-Path $scriptsDir $item.Name
@@ -296,5 +319,9 @@ Write-Host '  В pi нажмите "/" — меню на русском.' -Foreg
 Write-Host '  Обновление: pi update  (или pi update --force)' -ForegroundColor DarkGray
 if (-not $NoCopyPath -and $env:OS -eq 'Windows_NT') {
     Write-Host '  ПКМ по файлу — "Скопировать полный путь" и "Скопировать относительный путь".' -ForegroundColor DarkGray
+}
+if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
+    Write-Host '  Управление компьютером: спросите "какие окна открыты?" — агент увидит окна и их элементы.' -ForegroundColor DarkGray
+    Write-Host '  Забрать управление в любой момент: Ctrl+Alt+Shift+Backspace (или /computer revoke).' -ForegroundColor DarkGray
 }
 Write-Host ''

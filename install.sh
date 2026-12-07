@@ -125,6 +125,9 @@ else
   ok "websearch.ts установлен"
 fi
 
+# Управление компьютером опирается на UI Automation и работает только в Windows.
+note "computer-use (управление окнами и программами) — только Windows, пропущено"
+
 # --- 5. Инструменты сборки -------------------------------------------------
 step 5 "Инструменты сборки"
 for name in pi-ru-commands.mjs pi-self-update.sh check-integrity.mjs; do

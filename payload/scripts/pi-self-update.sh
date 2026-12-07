@@ -84,5 +84,9 @@ fi
 rm -f "$TMP"
 
 echo ""
+echo "== 4. Управление компьютером =="
+echo "   OK  пропущено (только Windows)"
+
+echo ""
 echo "  Готово. Перезапустите pi."
 echo ""
