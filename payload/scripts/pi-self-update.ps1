@@ -44,6 +44,10 @@ $ProgressPreference = 'SilentlyContinue'
 $Repo   = 'Ydjin1984/Pi_Pharnes_DaVinci'
 $Branch = 'main'
 
+# GitHub raw кеширует файлы на несколько минут, поэтому свежий коммит может
+# быть не виден сразу. Уникальный параметр в адресе заставляет отдать свежую копию.
+$NoCache = '?t=' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+
 $agentDir = $env:PI_AGENT_DIR
 if (-not $agentDir) { $agentDir = Join-Path $env:USERPROFILE '.pi\agent' }
 
@@ -81,7 +85,7 @@ if (Test-Path $buildMetaFile) {
 
 $remoteBuildVersion = ''
 try {
-    $resp = Invoke-WebRequest -Uri ('https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/VERSION') -UseBasicParsing -TimeoutSec 20
+    $resp = Invoke-WebRequest -Uri ('https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/VERSION' + $NoCache) -UseBasicParsing -TimeoutSec 20
     $remoteBuildVersion = ([string]$resp.Content).Trim()
 } catch {
     Write-Warn2 'не удалось узнать версию в репозитории (нет сети или GitHub недоступен)'
@@ -148,7 +152,7 @@ if (Test-Path $ru) {
 Write-Host ''
 Write-Host '== 3. Веб-поиск ==' -ForegroundColor Cyan
 $dst = Join-Path $agentDir 'extensions\websearch.ts'
-$url = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/payload/extensions/websearch.ts'
+$url = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/payload/extensions/websearch.ts' + $NoCache
 try {
     $tmp = Join-Path $env:TEMP ('pi-websearch-' + [guid]::NewGuid().ToString('N') + '.ts')
     Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
@@ -190,7 +194,7 @@ else {
     foreach ($f in $cuFiles) {
         $tmp = $null
         $target = Join-Path $agentDir ($f.Dir + '\' + $f.Name)
-        $source = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/' + $f.Rel
+        $source = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/' + $f.Rel + $NoCache
         try {
             $tmp = Join-Path $env:TEMP ('pi-cu-' + [guid]::NewGuid().ToString('N'))
             Invoke-WebRequest -Uri $source -OutFile $tmp -UseBasicParsing
@@ -226,7 +230,7 @@ else {
     try {
         New-Item -ItemType Directory -Path $cpTemp -Force | Out-Null
         foreach ($name in $cpFiles) {
-            $url = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/payload/extras/copy-path/' + $name
+            $url = 'https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/payload/extras/copy-path/' + $name + $NoCache
             Invoke-WebRequest -Uri $url -OutFile (Join-Path $cpTemp $name) -UseBasicParsing
         }
         & (Join-Path $cpTemp 'install-copy-path.ps1') -Quiet

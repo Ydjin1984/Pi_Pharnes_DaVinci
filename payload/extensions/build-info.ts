@@ -37,7 +37,9 @@ function compare(a, b) {
 
 async function fetchRemoteVersion() {
   try {
-    const res = await fetch(REMOTE_VERSION, { signal: AbortSignal.timeout(15000) });
+    // GitHub raw кеширует ответы на несколько минут: без уникального параметра
+    // только что запушенная версия не видна.
+    const res = await fetch(REMOTE_VERSION + '?t=' + Date.now(), { signal: AbortSignal.timeout(15000) });
     if (!res.ok) return null;
     return (await res.text()).trim();
   } catch {
