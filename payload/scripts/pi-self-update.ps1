@@ -65,6 +65,23 @@ function Write-Ok([string]$Text)    { Write-Host ('   OK  ' + $Text) -Foreground
 function Write-Warn2([string]$Text) { Write-Host ('   !   ' + $Text) -ForegroundColor Yellow }
 function Write-Note([string]$Text)  { Write-Host ('       ' + $Text) -ForegroundColor DarkGray }
 
+# Сравнение версий вида 2.1.0: >0 — первая новее, <0 — вторая новее, 0 — равны.
+function Compare-Version([string]$Left, [string]$Right) {
+    if (-not $Left) { return -1 }
+    if (-not $Right) { return 1 }
+    $a = $Left.Split('.')
+    $b = $Right.Split('.')
+    for ($i = 0; $i -lt 3; $i++) {
+        $x = 0
+        $y = 0
+        if ($i -lt $a.Count) { [void][int]::TryParse($a[$i], [ref]$x) }
+        if ($i -lt $b.Count) { [void][int]::TryParse($b[$i], [ref]$y) }
+        if ($x -gt $y) { return 1 }
+        if ($x -lt $y) { return -1 }
+    }
+    return 0
+}
+
 Write-Host ''
 Write-Host '  Pi Pharnes DaVinci — обновление' -ForegroundColor Magenta
 if ($Version) { Write-Host ('  версия pi: ' + $Version) -ForegroundColor DarkGray }
@@ -96,6 +113,14 @@ if ($remoteBuildVersion) {
         Write-Ok ('установлена сборка без версии -> ' + $remoteBuildVersion)
     } elseif ($localBuildVersion -eq $remoteBuildVersion) {
         Write-Ok ('сборка ' + $localBuildVersion + ' — уже последняя')
+        Write-Note 'GitHub кеширует файлы до 5 минут: если обновление вышло только что, повторите позже'
+    } elseif ((Compare-Version $remoteBuildVersion $localBuildVersion) -lt 0) {
+        # GitHub отдаёт raw с кешем: сразу после публикации может вернуться
+        # старая версия. Понижать версию из-за кеша нельзя.
+        Write-Warn2 ('в репозитории видится более старая версия (' + $remoteBuildVersion + '), чем установлена (' + $localBuildVersion + ')')
+        Write-Note 'похоже, GitHub отдаёт кеш: повторите обновление через пару минут'
+        Write-Host ''
+        exit 1
     } else {
         Write-Ok ('сборка ' + $localBuildVersion + ' -> ' + $remoteBuildVersion)
     }

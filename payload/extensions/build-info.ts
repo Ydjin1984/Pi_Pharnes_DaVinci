@@ -93,10 +93,14 @@ export default function (pi) {
         const result = await runUpdater();
         const local = readLocal();
         const now = local ? local.version : 'неизвестна';
+        // GitHub может отдать закешированный ответ сразу после публикации —
+        // это не ошибка обновления, а повод повторить позже.
+        const cacheNote = /кеш GitHub|более старая версия/i.test(result.out);
         const text = result.ok
           ? 'Сборка обновлена. Версия: ' + now + '\n\n' + tailOf(result.out, 5)
-          : 'Обновить не удалось.\n\n' + tailOf(result.out, 8);
-        ctx.ui.notify(text, result.ok ? 'info' : 'error');
+          : (cacheNote ? 'GitHub отдаёт закешированную версию. Ничего не изменено.\n\n'
+            : 'Обновить не удалось.\n\n') + tailOf(result.out, 8);
+        ctx.ui.notify(text, result.ok ? 'info' : (cacheNote ? 'warning' : 'error'));
         return;
       }
 
