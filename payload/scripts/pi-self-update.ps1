@@ -3,11 +3,13 @@
 .SYNOPSIS
     Обновление pi и сборки Pi Pharnes DaVinci — вызывается командой "pi update".
 .DESCRIPTION
+    0) сверяет версию сборки с репозиторием и сообщает, если вышла новая;
     1) ставит новую версию pi (npm install -g {installSpec});
     2) заново применяет русское меню слэш-команд;
     3) обновляет расширение веб-поиска из репозитория сборки;
-    4) обновляет движок управления компьютером (расширение и скрипты);
-    5) обновляет пункты "Скопировать полный/относительный путь" в меню Проводника.
+    4) обновляет движок управления компьютером (расширение, скрипты, навык);
+    5) обновляет пункты "Скопировать полный/относительный путь" в меню Проводника;
+    6) записывает установленную версию сборки в build-version.json.
 
     Параметры подставляет сам pi:
       {installSpec} = @earendil-works/pi-coding-agent@<версия>
@@ -16,16 +18,25 @@
     Что ставить через npm. По умолчанию — последняя версия.
 .PARAMETER Version
     Версия pi, которую сообщил pi update (для отчёта).
+.PARAMETER SkipNpm
+    Не трогать npm: обновить только сборку. Этот же режим запускает команда /build.
+.PARAMETER BuildOnly
+    Синоним -SkipNpm, читается понятнее при ручном запуске.
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File pi-self-update.ps1 "@earendil-works/pi-coding-agent@1.8.0" "1.8.0"
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File pi-self-update.ps1 -BuildOnly
 #>
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)][string]$InstallSpec = '@earendil-works/pi-coding-agent@latest',
     [Parameter(Position = 1)][string]$Version = '',
-    # Только перевод и расширение, без npm install — для проверки.
-    [switch]$SkipNpm
+    # Только расширения и перевод, без npm install — для проверки и для /build.
+    [switch]$SkipNpm,
+    [switch]$BuildOnly
 )
+
+if ($BuildOnly) { $SkipNpm = $true }
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -52,7 +63,39 @@ function Write-Note([string]$Text)  { Write-Host ('       ' + $Text) -Foreground
 
 Write-Host ''
 Write-Host '  Pi Pharnes DaVinci — обновление' -ForegroundColor Magenta
-if ($Version) { Write-Host ('  версия: ' + $Version) -ForegroundColor DarkGray }
+if ($Version) { Write-Host ('  версия pi: ' + $Version) -ForegroundColor DarkGray }
+
+# --- 0. Версия сборки -------------------------------------------------------
+# Версия pi и версия сборки — разные вещи. pi может быть свежим, а сборка
+# устаревшей: именно поэтому раньше изменения не приезжали.
+Write-Host ''
+Write-Host '== 0. Версия сборки ==' -ForegroundColor Cyan
+$buildMetaFile = Join-Path $agentDir 'build-version.json'
+$localBuildVersion = ''
+if (Test-Path $buildMetaFile) {
+    try {
+        $raw = [System.IO.File]::ReadAllText($buildMetaFile, [System.Text.Encoding]::UTF8)
+        $localBuildVersion = "$(($raw | ConvertFrom-Json).version)".Trim()
+    } catch { $localBuildVersion = '' }
+}
+
+$remoteBuildVersion = ''
+try {
+    $resp = Invoke-WebRequest -Uri ('https://raw.githubusercontent.com/' + $Repo + '/' + $Branch + '/VERSION') -UseBasicParsing -TimeoutSec 20
+    $remoteBuildVersion = ([string]$resp.Content).Trim()
+} catch {
+    Write-Warn2 'не удалось узнать версию в репозитории (нет сети или GitHub недоступен)'
+}
+
+if ($remoteBuildVersion) {
+    if (-not $localBuildVersion) {
+        Write-Ok ('установлена сборка без версии -> ' + $remoteBuildVersion)
+    } elseif ($localBuildVersion -eq $remoteBuildVersion) {
+        Write-Ok ('сборка ' + $localBuildVersion + ' — уже последняя')
+    } else {
+        Write-Ok ('сборка ' + $localBuildVersion + ' -> ' + $remoteBuildVersion)
+    }
+}
 
 # --- 1. pi -----------------------------------------------------------------
 Write-Host ''
@@ -199,6 +242,28 @@ else {
     finally {
         Remove-Item -LiteralPath $cpTemp -Recurse -Force -ErrorAction SilentlyContinue
     }
+}
+
+# --- 6. Запись версии сборки ------------------------------------------------
+# Пишем без BOM: этот файл читает Node, а JSON.parse спотыкается на BOM.
+Write-Host ''
+Write-Host '== 6. Версия сборки ==' -ForegroundColor Cyan
+if ($remoteBuildVersion) {
+    try {
+        $meta = [ordered]@{
+            version     = $remoteBuildVersion
+            installedAt = (Get-Date).ToString('o')
+            channel     = $Branch
+            repository  = $Repo
+        }
+        $json = ($meta | ConvertTo-Json) + "`n"
+        [System.IO.File]::WriteAllText($buildMetaFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Ok ('записана версия сборки ' + $remoteBuildVersion)
+    } catch {
+        Write-Warn2 ('не удалось записать версию сборки: ' + $_.Exception.Message)
+    }
+} else {
+    Write-Warn2 'версия не записана — не удалось прочитать её из репозитория'
 }
 
 Write-Host ''

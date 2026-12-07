@@ -125,6 +125,25 @@ else
   ok "websearch.ts установлен"
 fi
 
+# Версия сборки: команда /build показывает её и проверяет обновления.
+if [ -f "$SRC/payload/extensions/build-info.ts" ]; then
+  if [ -f "$EXT_DIR/build-info.ts" ] && cmp -s "$EXT_DIR/build-info.ts" "$SRC/payload/extensions/build-info.ts"; then
+    ok "build-info.ts уже установлен"
+  else
+    cp "$SRC/payload/extensions/build-info.ts" "$EXT_DIR/build-info.ts"
+    ok "build-info.ts установлен (/build)"
+  fi
+fi
+
+if [ -f "$SRC/VERSION" ]; then
+  BUILD_VERSION="$(tr -d '[:space:]' < "$SRC/VERSION")"
+  if [ -n "$BUILD_VERSION" ]; then
+    printf '{\n  "version": "%s",\n  "installedAt": "%s",\n  "channel": "main",\n  "repository": "Ydjin1984/Pi_Pharnes_DaVinci"\n}\n' \
+      "$BUILD_VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$AGENT_DIR/build-version.json"
+    ok "версия сборки: $BUILD_VERSION"
+  fi
+fi
+
 # Управление компьютером опирается на UI Automation и работает только в Windows.
 note "computer-use (управление окнами и программами) — только Windows, пропущено"
 

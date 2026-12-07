@@ -143,6 +143,8 @@ if ($DryRun) {
     Write-Step 4 'Расширения pi'
     if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\websearch.ts') + " -> " + (Join-Path $extDir 'websearch.ts')) }
     else      { Write-Dry 'скопировать payload/extensions/websearch.ts в ~/.pi/agent/extensions/' }
+    if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\build-info.ts') + " -> " + (Join-Path $extDir 'build-info.ts')) }
+    else      { Write-Dry 'скопировать payload/extensions/build-info.ts в ~/.pi/agent/extensions/' }
     if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
         if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\computer-use.ts') + " -> " + (Join-Path $extDir 'computer-use.ts')) }
         else      { Write-Dry 'скопировать payload/extensions/computer-use.ts в ~/.pi/agent/extensions/' }
@@ -171,7 +173,8 @@ Write-Step 4 'Расширения pi'
 if (-not (Test-Path $extDir)) { New-Item -ItemType Directory -Path $extDir -Force | Out-Null }
 
 $extensions = @(
-    @{ Name = 'websearch.ts'; Src = 'payload\extensions\websearch.ts'; Title = 'веб-поиск' }
+    @{ Name = 'websearch.ts'; Src = 'payload\extensions\websearch.ts'; Title = 'веб-поиск' },
+    @{ Name = 'build-info.ts'; Src = 'payload\extensions\build-info.ts'; Title = 'версия сборки, команда /build' }
 )
 if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
     $extensions += @{ Name = 'computer-use.ts'; Src = 'payload\extensions\computer-use.ts'; Title = 'управление компьютером' }
@@ -259,6 +262,26 @@ if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
     } else {
         Write-Warn2 'не найден payload\skills\computer-use\SKILL.md'
     }
+}
+
+# Версия сборки: без неё команда /build не сможет сказать, устарела ли установка,
+# а пользователь не увидит, что обновление вообще приехало.
+$versionFile = Join-Path $src 'VERSION'
+if (Test-Path $versionFile) {
+    $buildVersion = ([System.IO.File]::ReadAllText($versionFile, [System.Text.Encoding]::UTF8)).Trim()
+    if ($buildVersion) {
+        $meta = [ordered]@{
+            version     = $buildVersion
+            installedAt = (Get-Date).ToString('o')
+            channel     = $Branch
+            repository  = $Repo
+        }
+        $json = ($meta | ConvertTo-Json) + "`n"
+        [System.IO.File]::WriteAllText((Join-Path $agentDir 'build-version.json'), $json, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Ok ('версия сборки: ' + $buildVersion)
+    }
+} else {
+    Write-Warn2 'не найден файл VERSION — команда /build не сможет проверять обновления'
 }
 
 # --- 6. Конфигурация: MCP, промпт, AGENTS, selfUpdateCommand ---------------

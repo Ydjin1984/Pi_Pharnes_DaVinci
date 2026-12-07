@@ -1,0 +1,126 @@
+// build-info — версия сборки Pi Pharnes DaVinci и её обновление.
+//
+// Зачем отдельно от `pi update`: pi вызывает наш сценарий обновления только
+// когда обновляется сам pi. Пока pi свежий, изменения сборки не приезжали
+// вообще. Поэтому версия сборки живёт отдельно и обновляется командой /build.
+
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const AGENT_DIR = path.join(os.homedir(), '.pi', 'agent');
+const LOCAL_FILE = path.join(AGENT_DIR, 'build-version.json');
+const UPDATER = path.join(AGENT_DIR, 'scripts', 'pi-self-update.ps1');
+const REMOTE_VERSION = 'https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/VERSION';
+
+function readLocal() {
+  try {
+    // BOM может остаться от Windows PowerShell — снимаем, иначе JSON.parse упадёт
+    const raw = fs.readFileSync(LOCAL_FILE, 'utf8').replace(/^\uFEFF/, '');
+    const data = JSON.parse(raw);
+    return data && data.version ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function compare(a, b) {
+  const pa = String(a).split('.').map((n) => Number(n) || 0);
+  const pb = String(b).split('.').map((n) => Number(n) || 0);
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] > pb[i]) return 1;
+    if (pa[i] < pb[i]) return -1;
+  }
+  return 0;
+}
+
+async function fetchRemoteVersion() {
+  try {
+    const res = await fetch(REMOTE_VERSION, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return null;
+    return (await res.text()).trim();
+  } catch {
+    return null;
+  }
+}
+
+function runUpdater() {
+  return new Promise((resolve) => {
+    if (!fs.existsSync(UPDATER)) {
+      resolve({ ok: false, out: 'не найден ' + UPDATER + ' — переустановите сборку' });
+      return;
+    }
+    let out = '';
+    let child;
+    try {
+      child = spawn(process.env.PI_UIA_POWERSHELL || 'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', UPDATER, '-SkipNpm'],
+        { windowsHide: true });
+    } catch (e) {
+      resolve({ ok: false, out: e.message });
+      return;
+    }
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('error', (e) => resolve({ ok: false, out: out + '\n' + e.message }));
+    child.on('close', (code) => resolve({ ok: code === 0, out: out }));
+  });
+}
+
+function tailOf(text, lines) {
+  const all = String(text || '').trim().split('\n').filter((s) => s.trim());
+  return all.slice(-lines).join('\n');
+}
+
+export default function (pi) {
+  pi.registerCommand('build', {
+    description: 'Версия сборки: /build — проверить обновления, /build update — обновить',
+    handler: async function (args, ctx) {
+      const action = String(args || '').trim().toLowerCase();
+
+      if (action === 'update' || action === 'обновить') {
+        if (process.platform !== 'win32') {
+          ctx.ui.notify('Обновление сборки на этой платформе выполняется установщиком:\n' +
+            'curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.sh | bash', 'warning');
+          return;
+        }
+        ctx.ui.notify('Обновляю сборку Pi Pharnes DaVinci…', 'info');
+        const result = await runUpdater();
+        const local = readLocal();
+        const now = local ? local.version : 'неизвестна';
+        const text = result.ok
+          ? 'Сборка обновлена. Версия: ' + now + '\n\n' + tailOf(result.out, 5)
+          : 'Обновить не удалось.\n\n' + tailOf(result.out, 8);
+        ctx.ui.notify(text, result.ok ? 'info' : 'error');
+        return;
+      }
+
+      const local = readLocal();
+      const remote = await fetchRemoteVersion();
+
+      if (!remote) {
+        ctx.ui.notify('Версия сборки: ' + (local ? local.version : 'неизвестна') +
+          '\nНе удалось проверить обновления — нет сети или GitHub недоступен.', 'warning');
+        return;
+      }
+
+      if (!local) {
+        ctx.ui.notify('Версия установленной сборки неизвестна (установлена до версионирования).\n' +
+          'В репозитории: ' + remote + '\n\nВыполните /build update — поставится текущая версия.', 'warning');
+        return;
+      }
+
+      if (compare(remote, local.version) > 0) {
+        ctx.ui.notify('Доступна новая версия сборки: ' + local.version + ' -> ' + remote +
+          '\n\nВыполните /build update', 'warning');
+        return;
+      }
+
+      const when = local.installedAt ? '\nУстановлена: ' + String(local.installedAt).slice(0, 19).replace('T', ' ') : '';
+      ctx.ui.notify('Сборка ' + local.version + ' — последняя.' + when, 'info');
+    }
+  });
+}
