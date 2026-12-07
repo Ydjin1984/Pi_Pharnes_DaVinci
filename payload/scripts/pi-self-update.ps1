@@ -233,6 +233,33 @@ try {
     Write-Note 'оставлен текущий файл'
 }
 
+# --- 3b. Расширение браузера (CDP) ------------------------------------------
+Write-Host ''
+Write-Host '== 3b. Браузер через CDP ==' -ForegroundColor Cyan
+$dstCdp = Join-Path $agentDir 'extensions\browser-cdp.ts'
+try {
+    $tmpCdp = Join-Path $env:TEMP ('pi-browser-cdp-' + [guid]::NewGuid().ToString('N') + '.ts')
+    if (-not (Save-RepoFile 'payload/extensions/browser-cdp.ts' $tmpCdp)) { throw 'не удалось скачать файл' }
+    if ((Get-Item $tmpCdp).Length -lt 5000) { throw 'файл подозрительно мал' }
+    if ((Test-Path $dstCdp) -and ((Get-Sha256 $dstCdp) -eq (Get-Sha256 $tmpCdp))) {
+        Write-Ok 'browser-cdp.ts уже актуален'
+    } else {
+        if (Test-Path $dstCdp) {
+            $stampCdp = Get-Date -Format 'yyyyMMdd-HHmmss'
+            Copy-Item $dstCdp ($dstCdp + '.bak-' + $stampCdp)
+            Write-Note ('старый файл: browser-cdp.ts.bak-' + $stampCdp)
+        }
+        $dirCdp = Split-Path $dstCdp -Parent
+        if (-not (Test-Path $dirCdp)) { New-Item -ItemType Directory -Path $dirCdp -Force | Out-Null }
+        Copy-Item $tmpCdp $dstCdp -Force
+        Write-Ok 'browser-cdp.ts обновлён'
+    }
+    Remove-Item $tmpCdp -Force -ErrorAction SilentlyContinue
+} catch {
+    Write-Warn2 ('не удалось обновить browser-cdp.ts: ' + $_.Exception.Message)
+    Write-Note 'оставлен текущий файл'
+}
+
 # --- 4. Управление компьютером ---------------------------------------------
 Write-Host ''
 Write-Host '== 4. Управление компьютером ==' -ForegroundColor Cyan

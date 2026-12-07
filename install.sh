@@ -87,6 +87,7 @@ fi
 if [ "$DRYRUN" -eq 1 ]; then
   step 4 "Расширение веб-поиска"
   if [ -n "$SRC" ]; then dry "скопировать $SRC/payload/extensions/websearch.ts -> $EXT_DIR/websearch.ts"; else dry "скопировать payload/extensions/websearch.ts в $EXT_DIR"; fi
+  if [ -n "$SRC" ]; then dry "скопировать $SRC/payload/extensions/browser-cdp.ts -> $EXT_DIR/browser-cdp.ts"; else dry "скопировать payload/extensions/browser-cdp.ts в $EXT_DIR"; fi
   step 5 "Инструменты сборки";     dry "скопировать pi-ru-commands.mjs и pi-self-update.sh в $SCRIPTS_DIR (со старых tools/ — перенести)"
   step 6 "Конфигурация";           dry "node $SRC/payload/scripts/pi-configure.mjs --templates $SRC/payload/config"
   step 7 "Русское меню";           dry "node $SCRIPTS_DIR/pi-ru-commands.mjs"
@@ -123,6 +124,25 @@ else
   fi
   cp "$SRC_EXT" "$DST_EXT"
   ok "websearch.ts установлен"
+fi
+
+# --- 4b. Расширение браузера (CDP) -----------------------------------------
+SRC_CDP="$SRC/payload/extensions/browser-cdp.ts"
+DST_CDP="$EXT_DIR/browser-cdp.ts"
+if [ ! -f "$SRC_CDP" ]; then
+  warn "не найден $SRC_CDP"
+else
+  if [ -f "$DST_CDP" ] && cmp -s "$DST_CDP" "$SRC_CDP" && [ "$FORCE" -eq 0 ]; then
+    ok "browser-cdp.ts уже установлен (без изменений)"
+  else
+    if [ -f "$DST_CDP" ]; then
+      STAMP="$(date +%Y%m%d-%H%M%S)"
+      cp "$DST_CDP" "$DST_CDP.bak-$STAMP"
+      note "старый файл: browser-cdp.ts.bak-$STAMP"
+    fi
+    cp "$SRC_CDP" "$DST_CDP"
+    ok "browser-cdp.ts установлен (браузер через CDP)"
+  fi
 fi
 
 # Версия сборки: команда /build показывает её и проверяет обновления.

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Форма стенда</title></head>
+<body><main>
+<h1>Форма</h1>
+<input id="ctl" aria-label="Поле имени" placeholder="Имя">
+<p id="echo"></p>
+<button id="go">Отправить</button>
+<p id="result"></p>
+</main>
+<script>
+var v = '';
+var el = document.getElementById('ctl');
+el.addEventListener('input', function () {
+  v = el.value;
+  document.getElementById('echo').textContent = 'Эхо: ' + v;
+});
+setInterval(function () { if (el.value !== v) el.value = v; }, 50);
+document.getElementById('go').addEventListener('click', function () {
+  document.getElementById('result').textContent = 'Форма отправлена: ' + v;
+});
+</script>
+</body></html>

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Shadow DOM</title></head>
+<body><main>
+<h1>Страница с тенью</h1>
+<div id="host"></div>
+</main>
+<script>
+var host = document.getElementById('host');
+var root = host.attachShadow({ mode: 'open' });
+root.innerHTML = '<h2>Тень</h2><p>Текст внутри Shadow DOM: сиреневая лиса.</p><button id="sbtn">Кнопка в тени</button>';
+root.getElementById('sbtn').addEventListener('click', function () {
+  var p = document.createElement('p');
+  p.id = 'sres';
+  p.textContent = 'Теневая кнопка нажата';
+  root.appendChild(p);
+});
+</script>
+</body></html>

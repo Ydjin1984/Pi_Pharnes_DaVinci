@@ -148,6 +148,8 @@ if ($DryRun) {
     else      { Write-Dry 'скопировать payload/extensions/websearch.ts в ~/.pi/agent/extensions/' }
     if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\build-info.ts') + " -> " + (Join-Path $extDir 'build-info.ts')) }
     else      { Write-Dry 'скопировать payload/extensions/build-info.ts в ~/.pi/agent/extensions/' }
+    if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\browser-cdp.ts') + " -> " + (Join-Path $extDir 'browser-cdp.ts')) }
+    else      { Write-Dry 'скопировать payload/extensions/browser-cdp.ts в ~/.pi/agent/extensions/' }
     if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
         if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\computer-use.ts') + " -> " + (Join-Path $extDir 'computer-use.ts')) }
         else      { Write-Dry 'скопировать payload/extensions/computer-use.ts в ~/.pi/agent/extensions/' }
@@ -177,7 +179,8 @@ if (-not (Test-Path $extDir)) { New-Item -ItemType Directory -Path $extDir -Forc
 
 $extensions = @(
     @{ Name = 'websearch.ts'; Src = 'payload\extensions\websearch.ts'; Title = 'веб-поиск' },
-    @{ Name = 'build-info.ts'; Src = 'payload\extensions\build-info.ts'; Title = 'версия сборки, команда /build' }
+    @{ Name = 'build-info.ts'; Src = 'payload\extensions\build-info.ts'; Title = 'версия сборки, команда /build' },
+    @{ Name = 'browser-cdp.ts'; Src = 'payload\extensions\browser-cdp.ts'; Title = 'браузер через CDP' }
 )
 if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
     $extensions += @{ Name = 'computer-use.ts'; Src = 'payload\extensions\computer-use.ts'; Title = 'управление компьютером' }

@@ -59,29 +59,31 @@ else
   echo "   !   не найден $RU" >&2
 fi
 
-# 3. расширение веб-поиска
+# 3. расширения: веб-поиск и браузер через CDP
 echo ""
-echo "== 3. Веб-поиск =="
-DST="$AGENT_DIR/extensions/websearch.ts"
-URL="https://raw.githubusercontent.com/$REPO/$BRANCH/payload/extensions/websearch.ts"
-TMP="$(mktemp)"
-if curl -fsSL "$URL" -o "$TMP" && [ "$(wc -c < "$TMP")" -gt 1000 ]; then
-  if [ -f "$DST" ] && cmp -s "$DST" "$TMP"; then
-    echo "   OK  websearch.ts уже актуален"
-  else
-    mkdir -p "$(dirname "$DST")"
-    if [ -f "$DST" ]; then
-      STAMP="$(date +%Y%m%d-%H%M%S)"
-      cp "$DST" "$DST.bak-$STAMP"
-      echo "       старый файл: websearch.ts.bak-$STAMP"
+echo "== 3. Расширения (веб-поиск, браузер) =="
+for NAME in websearch.ts browser-cdp.ts; do
+  DST="$AGENT_DIR/extensions/$NAME"
+  URL="https://raw.githubusercontent.com/$REPO/$BRANCH/payload/extensions/$NAME"
+  TMP="$(mktemp)"
+  if curl -fsSL "$URL" -o "$TMP" && [ "$(wc -c < "$TMP")" -gt 1000 ]; then
+    if [ -f "$DST" ] && cmp -s "$DST" "$TMP"; then
+      echo "   OK  $NAME уже актуален"
+    else
+      mkdir -p "$(dirname "$DST")"
+      if [ -f "$DST" ]; then
+        STAMP="$(date +%Y%m%d-%H%M%S)"
+        cp "$DST" "$DST.bak-$STAMP"
+        echo "       старый файл: $NAME.bak-$STAMP"
+      fi
+      cp "$TMP" "$DST"
+      echo "   OK  $NAME обновлён"
     fi
-    cp "$TMP" "$DST"
-    echo "   OK  websearch.ts обновлён"
+  else
+    echo "   !   не удалось обновить $NAME — оставлен текущий файл" >&2
   fi
-else
-  echo "   !   не удалось обновить websearch.ts — оставлен текущий файл" >&2
-fi
-rm -f "$TMP"
+  rm -f "$TMP"
+done
 
 echo ""
 echo "== 4. Управление компьютером =="

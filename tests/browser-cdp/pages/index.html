@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Стенд Browser CDP</title></head>
+<body>
+<header><h1>Стенд Browser CDP</h1></header>
+<main>
+<p>Это тестовая страница для проверки чтения и действий. Кириллица: ёжик, Йошкар-Ола.</p>
+<nav><a href="/table">Таблица</a> <a href="/long">Длинная</a> <a href="/shadow">Shadow</a> <a href="/iframe">Iframe</a> <a href="/form">Форма</a> <a href="/newtab">Новая вкладка</a></nav>
+<button id="modal">Открыть модаль</button>
+<div id="dialog-host"></div>
+</main>
+<script>
+document.getElementById('modal').addEventListener('click', function () {
+  var d = document.createElement('div');
+  d.setAttribute('role', 'dialog');
+  d.id = 'dlg';
+  d.textContent = 'Модальное окно открыто';
+  document.getElementById('dialog-host').appendChild(d);
+});
+</script>
+</body></html>

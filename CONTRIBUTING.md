@@ -39,6 +39,8 @@
 4. Проверить: `node payload/scripts/check-version.mjs`.
 5. Проверить сборку: `powershell -File payload/scripts/win-uia-selftest.ps1`
    (для управления компьютером — 16 проверок).
+6. Для браузерных инструментов: `node tests/browser-cdp/run.mjs` — 21 сценарий
+   на живом Chrome (нужен запущенный `--remote-debugging-port=9222`).
 6. Коммит: `feat(scope): …` или `fix(scope): …`, затем `git push origin main`.
 
 ## Проверка версии
