@@ -198,7 +198,7 @@ note "computer-use (управление окнами и программами)
 
 # --- 5. Инструменты сборки -------------------------------------------------
 step 5 "Инструменты сборки"
-for name in pi-ru-commands.mjs pi-ru-ui.mjs ru-ui.json pi-self-update.sh check-integrity.mjs; do
+for name in pi-ru-commands.mjs pi-ru-ui.mjs ru-ui.json pi-self-update.sh check-integrity.mjs skills-lazy.mjs; do
   if [ ! -f "$SRC/payload/scripts/$name" ]; then warn "не найден $name — пропущено"; continue; fi
   if [ -f "$SCRIPTS_DIR/$name" ] && cmp -s "$SCRIPTS_DIR/$name" "$SRC/payload/scripts/$name"; then
     ok "$name уже установлен"

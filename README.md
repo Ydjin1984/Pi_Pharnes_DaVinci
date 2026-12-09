@@ -29,6 +29,7 @@
 | `payload/scripts/pi-configure.mjs` | Идемпотентная настройка: `selfUpdateCommand`, MCP `context7`, `system-prompt.md`, `AGENTS.md` |
 | `payload/scripts/pi-self-update.ps1` / `.sh` | То, что запускает `pi update`: ставит новую версию, заново переводит меню, обновляет веб-поиск и пункты меню Проводника |
 | `payload/scripts/check-integrity.mjs` | Проверка целостности пакета pi: все относительные импорты бандла разрешаются |
+| `payload/scripts/skills-lazy.mjs` | Раскладка навыков: базовые всегда в контексте, остальные — по индексу или командой `/skill:<имя>` |
 | `tests/browser-cdp/` | Локальный стенд и 21 интеграционный тест браузерных инструментов на реальном Chrome |
 | `payload/extras/copy-path/` | Два пункта в меню файлов Проводника: полный и относительный путь (Windows) |
 | `payload/config/` | Шаблоны: `mcp.json` (Context7), `system-prompt.md`, `AGENTS.md` (язык + правила поиска), `models.template.json` (провайдеры с заглушками вместо ключей) |
@@ -286,6 +287,30 @@ upstream-пакета — по нему `pi update` и npm сверяют уст
 (pi подключает его с диска, поэтому подмена действует на весь интерфейс) и ставит свою
 строку состояния через `ctx.ui.setFooter()`. Файлы бандла pi при этом не правятся, так что
 `pi update` оформление не сбрасывает.
+
+## Ленивая загрузка навыков
+
+Когда навыков много, их имена и описания занимают заметную часть контекста. Скрипт
+`skills-lazy.mjs` оставляет в системном промпте только базовый набор, а остальные
+помечает `disable-model-invocation: true` — такой навык не попадает в промпт, но
+продолжает работать как команда `/skill:<имя>`.
+
+```bash
+node ~/.pi/agent/scripts/skills-lazy.mjs --dry-run   # что будет сделано
+node ~/.pi/agent/scripts/skills-lazy.mjs             # применить
+node ~/.pi/agent/scripts/skills-lazy.mjs --restore   # вернуть как было
+```
+
+Базовый список (константа `CORE` в скрипте): `computer-use`, `browser-cdp`,
+`ui-ux-pro-max`, `graphify`, `markdown-diagrams`, `write-a-skill`, `find-skills`,
+`reverse-engineer-anything`.
+
+Для скрытых навыков скрипт собирает `~/.dsh/skills-index.md` по категориям.
+Модель находит нужный поиском по индексу (grep по словам задачи) и читает `SKILL.md`;
+пользователь вызывает любой навык принудительно: `/skill:craft-filmcraft`.
+
+На замере одного запроса «привет» (модель на 262k) контекст падал с 136 357 до
+14 601 токена: 52 % → 5,6 %.
 
 ## Русский интерфейс
 

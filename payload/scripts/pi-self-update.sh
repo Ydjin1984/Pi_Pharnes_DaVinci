@@ -116,6 +116,23 @@ for NAME in index.ts lib.mjs package.json; do
   rm -f "$TMP"
 done
 
+# skills-lazy.mjs — раскладка навыков
+SL_DST="$AGENT_DIR/scripts/skills-lazy.mjs"
+SL_URL="https://raw.githubusercontent.com/$REPO/$BRANCH/payload/scripts/skills-lazy.mjs"
+SL_TMP="$(mktemp)"
+if curl -fsSL "$SL_URL" -o "$SL_TMP" && [ "$(wc -c < "$SL_TMP")" -gt 1000 ]; then
+  if [ -f "$SL_DST" ] && cmp -s "$SL_DST" "$SL_TMP"; then
+    echo "   OK  skills-lazy.mjs уже актуален"
+  else
+    mkdir -p "$(dirname "$SL_DST")"
+    cp "$SL_TMP" "$SL_DST"
+    echo "   OK  skills-lazy.mjs обновлён"
+  fi
+else
+  echo "   !   не удалось обновить skills-lazy.mjs" >&2
+fi
+rm -f "$SL_TMP"
+
 echo ""
 echo "== 4. Управление компьютером =="
 echo "   OK  пропущено (только Windows)"

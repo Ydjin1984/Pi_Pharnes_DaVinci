@@ -271,6 +271,7 @@ foreach ($item in @(
     @{ Name = 'ru-ui.json'; Src = 'payload\scripts\ru-ui.json' },
     @{ Name = 'pi-self-update.ps1'; Src = 'payload\scripts\pi-self-update.ps1' },
     @{ Name = 'check-integrity.mjs'; Src = 'payload\scripts\check-integrity.mjs' },
+    @{ Name = 'skills-lazy.mjs'; Src = 'payload\scripts\skills-lazy.mjs' },
     @{ Name = 'win-uia.ps1'; Src = 'payload\scripts\win-uia.ps1' },
     @{ Name = 'win-uia-hotkey.ps1'; Src = 'payload\scripts\win-uia-hotkey.ps1' },
     @{ Name = 'win-uia-selftest.ps1'; Src = 'payload\scripts\win-uia-selftest.ps1' }

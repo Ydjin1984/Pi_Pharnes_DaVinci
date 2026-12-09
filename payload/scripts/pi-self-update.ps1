@@ -299,6 +299,26 @@ foreach ($name in $uiProFiles) {
     }
 }
 
+# skills-lazy.mjs — раскладка навыков: базовые в контексте, остальные по требованию.
+$slTmp = $null
+try {
+    $slTmp = Join-Path $env:TEMP ('pi-skills-lazy-' + [guid]::NewGuid().ToString('N') + '.mjs')
+    $slDst = Join-Path $agentDir 'scripts\skills-lazy.mjs'
+    if (-not (Save-RepoFile 'payload/scripts/skills-lazy.mjs' $slTmp)) { throw 'не удалось скачать файл' }
+    if ((Test-Path $slDst) -and ((Get-Sha256 $slDst) -eq (Get-Sha256 $slTmp))) {
+        Write-Ok 'skills-lazy.mjs уже актуален'
+    } else {
+        $slDir = Split-Path $slDst -Parent
+        if (-not (Test-Path $slDir)) { New-Item -ItemType Directory -Path $slDir -Force | Out-Null }
+        Copy-Item $slTmp $slDst -Force
+        Write-Ok 'skills-lazy.mjs обновлён'
+    }
+} catch {
+    Write-Warn2 ('не удалось обновить skills-lazy.mjs: ' + $_.Exception.Message)
+} finally {
+    if ($slTmp) { Remove-Item -LiteralPath $slTmp -Force -ErrorAction SilentlyContinue }
+}
+
 # --- 4. Управление компьютером ---------------------------------------------
 Write-Host ''
 Write-Host '== 4. Управление компьютером ==' -ForegroundColor Cyan
