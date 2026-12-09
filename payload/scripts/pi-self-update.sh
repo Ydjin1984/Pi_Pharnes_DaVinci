@@ -45,18 +45,28 @@ if [ -f "$CHECK" ]; then
   fi
 fi
 
-# 2. русское меню
+# 2. русский интерфейс
 echo ""
-echo "== 2. Русское меню =="
+echo "== 2. Русский интерфейс =="
 RU="$AGENT_DIR/scripts/pi-ru-commands.mjs"
 if [ -f "$RU" ]; then
   if node "$RU"; then
     echo "   OK  меню по / переведено"
   else
-    echo "   !   русификация не применилась — запустите вручную: node \"$RU\"" >&2
+    echo "   !   русификация меню не применилась — запустите вручную: node \"$RU\"" >&2
   fi
 else
   echo "   !   не найден $RU" >&2
+fi
+RU_UI="$AGENT_DIR/scripts/pi-ru-ui.mjs"
+if [ -f "$RU_UI" ]; then
+  if node "$RU_UI"; then
+    echo "   OK  интерфейс переведён, в шапке — версия сборки"
+  else
+    echo "   !   русификация интерфейса не применилась — запустите вручную: node \"$RU_UI\"" >&2
+  fi
+else
+  echo "   !   не найден $RU_UI — интерфейс останется английским" >&2
 fi
 
 # 3. расширения: веб-поиск и браузер через CDP
@@ -81,6 +91,27 @@ for NAME in websearch.ts browser-cdp.ts; do
     fi
   else
     echo "   !   не удалось обновить $NAME — оставлен текущий файл" >&2
+  fi
+  rm -f "$TMP"
+done
+
+# 3c. оформление интерфейса (ui-pro) — каталог из трёх файлов
+echo ""
+echo "== 3c. Оформление интерфейса =="
+for NAME in index.ts lib.mjs package.json; do
+  DST="$AGENT_DIR/extensions/ui-pro/$NAME"
+  URL="https://raw.githubusercontent.com/$REPO/$BRANCH/payload/extensions/ui-pro/$NAME"
+  TMP="$(mktemp)"
+  if curl -fsSL "$URL" -o "$TMP" && [ "$(wc -c < "$TMP")" -gt 200 ]; then
+    if [ -f "$DST" ] && cmp -s "$DST" "$TMP"; then
+      echo "   OK  ui-pro/$NAME уже актуален"
+    else
+      mkdir -p "$(dirname "$DST")"
+      cp "$TMP" "$DST"
+      echo "   OK  ui-pro/$NAME обновлён"
+    fi
+  else
+    echo "   !   не удалось обновить ui-pro/$NAME — оставлен текущий файл" >&2
   fi
   rm -f "$TMP"
 done

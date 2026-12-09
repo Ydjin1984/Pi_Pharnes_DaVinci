@@ -88,9 +88,10 @@ if [ "$DRYRUN" -eq 1 ]; then
   step 4 "Расширение веб-поиска"
   if [ -n "$SRC" ]; then dry "скопировать $SRC/payload/extensions/websearch.ts -> $EXT_DIR/websearch.ts"; else dry "скопировать payload/extensions/websearch.ts в $EXT_DIR"; fi
   if [ -n "$SRC" ]; then dry "скопировать $SRC/payload/extensions/browser-cdp.ts -> $EXT_DIR/browser-cdp.ts"; else dry "скопировать payload/extensions/browser-cdp.ts в $EXT_DIR"; fi
-  step 5 "Инструменты сборки";     dry "скопировать pi-ru-commands.mjs и pi-self-update.sh в $SCRIPTS_DIR (со старых tools/ — перенести)"
+  if [ -n "$SRC" ]; then dry "скопировать каталог $SRC/payload/extensions/ui-pro -> $EXT_DIR/ui-pro"; else dry "скопировать каталог payload/extensions/ui-pro в $EXT_DIR"; fi
+  step 5 "Инструменты сборки";     dry "скопировать pi-ru-commands.mjs, pi-ru-ui.mjs, ru-ui.json и pi-self-update.sh в $SCRIPTS_DIR (со старых tools/ — перенести)"
   step 6 "Конфигурация";           dry "node $SRC/payload/scripts/pi-configure.mjs --templates $SRC/payload/config"
-  step 7 "Русское меню";           dry "node $SCRIPTS_DIR/pi-ru-commands.mjs"
+  step 7 "Русский интерфейс";      dry "node $SCRIPTS_DIR/pi-ru-commands.mjs && node $SCRIPTS_DIR/pi-ru-ui.mjs"
   echo ""; echo "  Режим --dry-run: ничего не изменено."
   exit 0
 fi
@@ -145,6 +146,34 @@ else
   fi
 fi
 
+# --- 4c. Оформление интерфейса (ui-pro) --------------------------------------
+# Каталог из трёх файлов: markdown-блоки кода, полоса контекста, анимация имени.
+SRC_UI="$SRC/payload/extensions/ui-pro"
+DST_UI="$EXT_DIR/ui-pro"
+if [ ! -d "$SRC_UI" ]; then
+  warn "не найден $SRC_UI — оформление интерфейса пропущено"
+else
+  UI_SAME=1
+  for name in index.ts lib.mjs package.json; do
+    if [ ! -f "$SRC_UI/$name" ]; then UI_SAME=0; continue; fi
+    if [ ! -f "$DST_UI/$name" ] || ! cmp -s "$DST_UI/$name" "$SRC_UI/$name"; then UI_SAME=0; fi
+  done
+  if [ "$UI_SAME" -eq 1 ] && [ "$FORCE" -eq 0 ]; then
+    ok "ui-pro уже установлен (без изменений)"
+  else
+    if [ -d "$DST_UI" ]; then
+      STAMP="$(date +%Y%m%d-%H%M%S)"
+      cp -R "$DST_UI" "$DST_UI.bak-$STAMP"
+      note "старый каталог: ui-pro.bak-$STAMP"
+    fi
+    mkdir -p "$DST_UI"
+    for name in index.ts lib.mjs package.json; do
+      cp "$SRC_UI/$name" "$DST_UI/$name"
+    done
+    ok "ui-pro установлен (markdown в сообщениях, полоса контекста, анимация имени)"
+  fi
+fi
+
 # Версия сборки: команда /build показывает её и проверяет обновления.
 if [ -f "$SRC/payload/extensions/build-info.ts" ]; then
   if [ -f "$EXT_DIR/build-info.ts" ] && cmp -s "$EXT_DIR/build-info.ts" "$SRC/payload/extensions/build-info.ts"; then
@@ -169,7 +198,7 @@ note "computer-use (управление окнами и программами)
 
 # --- 5. Инструменты сборки -------------------------------------------------
 step 5 "Инструменты сборки"
-for name in pi-ru-commands.mjs pi-self-update.sh check-integrity.mjs; do
+for name in pi-ru-commands.mjs pi-ru-ui.mjs ru-ui.json pi-self-update.sh check-integrity.mjs; do
   if [ ! -f "$SRC/payload/scripts/$name" ]; then warn "не найден $name — пропущено"; continue; fi
   if [ -f "$SCRIPTS_DIR/$name" ] && cmp -s "$SCRIPTS_DIR/$name" "$SRC/payload/scripts/$name"; then
     ok "$name уже установлен"
@@ -187,12 +216,21 @@ if [ "$NO_CONFIG" -eq 1 ]; then CONF_ARGS+=(--no-mcp --no-context); fi
 if [ "$NO_HOOK" -eq 1 ]; then CONF_ARGS+=(--no-hook); fi
 if ! node "${CONF_ARGS[@]}"; then warn "настройка конфигурации завершилась с ошибкой"; fi
 
-# --- 7. Русское меню -------------------------------------------------------
-step 7 "Русское меню команд"
+# --- 7. Русский интерфейс --------------------------------------------------
+step 7 "Русский интерфейс"
 if node "$SCRIPTS_DIR/pi-ru-commands.mjs"; then
   ok "меню по / переведено"
 else
-  warn "русификация не применилась — запустите вручную: node $SCRIPTS_DIR/pi-ru-commands.mjs"
+  warn "русификация меню не применилась — запустите вручную: node $SCRIPTS_DIR/pi-ru-commands.mjs"
+fi
+if [ -f "$SCRIPTS_DIR/pi-ru-ui.mjs" ]; then
+  if node "$SCRIPTS_DIR/pi-ru-ui.mjs"; then
+    ok "интерфейс переведён, в шапке — версия сборки"
+  else
+    warn "русификация интерфейса не применилась — запустите вручную: node $SCRIPTS_DIR/pi-ru-ui.mjs"
+  fi
+else
+  warn "не найден pi-ru-ui.mjs — интерфейс останется английским"
 fi
 
 # целостность пакета pi (npm пишет файлы пофайлово)

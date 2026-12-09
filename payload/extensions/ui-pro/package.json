@@ -1,0 +1,10 @@
+{
+  "name": "pi-ui-pro",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Оформление интерфейса pi: markdown-блоки кода, полоса контекста, анимация имени модели",
+  "pi": {
+    "extensions": ["./index.ts"]
+  }
+}

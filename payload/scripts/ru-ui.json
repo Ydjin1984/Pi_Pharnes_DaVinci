@@ -1,0 +1,2806 @@
+{
+ "version": 1,
+ "note": "Таблица русификации интерфейса pi: [английский литерал, русский литерал]. Строки с ${...} — шаблонные, заменяются как подстрока.",
+ "strings": [
+  [
+   "  (clear override)",
+   "  (сбросить переопределение)"
+  ],
+  [
+   "  automatic",
+   "  автоматически"
+  ],
+  [
+   "  inherited global",
+   "  унаследовано из глобальных"
+  ],
+  [
+   "  Model Name: ${selected.model.name}",
+   "  Модель: ${selected.model.name}"
+  ],
+  [
+   "  No entries found",
+   "  Записей не найдено",
+   "ui",
+   "sub"
+  ],
+  [
+   "  No matching models",
+   "  Подходящих моделей нет",
+   "ui",
+   "sub"
+  ],
+  [
+   "  No resources found",
+   "  Ресурсов не найдено",
+   "ui",
+   "sub"
+  ],
+  [
+   "  No sessions found",
+   "  Сессий не найдено",
+   "ui",
+   "sub"
+  ],
+  [
+   "  No user messages found",
+   "  Сообщений пользователя нет",
+   "ui",
+   "sub"
+  ],
+  [
+   "  project load",
+   "  загрузка проекта"
+  ],
+  [
+   "  project unload",
+   "  выгрузка проекта"
+  ],
+  [
+   "  Session Tree",
+   "  Дерево сессии",
+   "ui",
+   "sub"
+  ],
+  [
+   "  Type to filter · ${keysHint}",
+   "  Фильтр · ${keysHint}"
+  ],
+  [
+   " · default",
+   " · по умолчанию",
+   "ui",
+   "sub"
+  ],
+  [
+   " · inherited global",
+   " · унаследовано из глобальных"
+  ],
+  [
+   " (${keyText(\"app.tools.expand\")} to expand)",
+   " (${keyText(\"app.tools.expand\")} — развернуть)"
+  ],
+  [
+   " (all/scoped)",
+   " (все/выбранные)"
+  ],
+  [
+   " (auto)",
+   " (авто)"
+  ],
+  [
+   " (off)",
+   " (выкл.)",
+   "ui",
+   "sub"
+  ],
+  [
+   " [+label time]",
+   "[+время метки]"
+  ],
+  [
+   " [all]",
+   " [все]"
+  ],
+  [
+   " [labeled]",
+   " [с меткой]"
+  ],
+  [
+   " [no-tools]",
+   " [без инструментов]"
+  ],
+  [
+   " [user]",
+   " [пользователь]"
+  ],
+  [
+   " • not configured",
+   " • не настроен"
+  ],
+  [
+   " • thinking off",
+   " • без размышлений",
+   "ui",
+   "sub"
+  ],
+  [
+   " | ○ All",
+   " | ○ Все"
+  ],
+  [
+   " ✓ configured",
+   " ✓ настроен"
+  ],
+  [
+   " и загруженные ресурсы",
+   ", включая загруженные ресурсы",
+   "ui",
+   "sub"
+  ],
+  [
+   " and loaded resources",
+   ", включая загруженные ресурсы"
+  ],
+  [
+   " and the sessionDir setting)",
+   " и настройку sessionDir)",
+   "ui",
+   "sub"
+  ],
+  [
+   " to editor",
+   " в редактор",
+   "ui",
+   "sub"
+  ],
+  [
+   " to expand)",
+   " — развернуть)"
+  ],
+  [
+   "(excluded from context)",
+   "(вне контекста)",
+   "ui",
+   "sub"
+  ],
+  [
+   "(exit ${this.exitCode})",
+   "(код ${this.exitCode})"
+  ],
+  [
+   "(no content)",
+   "(нет содержимого)"
+  ],
+  [
+   "[branch summary]: ",
+   "[сводка ветки]: "
+  ],
+  [
+   "[compaction: ${tokens}k tokens]",
+   "[сжатие: ${tokens}k токенов]"
+  ],
+  [
+   "[context ",
+   "[контекст ",
+   "ui",
+   "sub"
+  ],
+  [
+   "[context ${entry.replacement === null ? \"omit\" : \"replace\"}: ${entry.targetId}]",
+   "[контекст ${entry.replacement === null ? \"пропустить\" : \"заменить\"}: ${entry.targetId}]"
+  ],
+  [
+   "[Context]",
+   "[Контекст]"
+  ],
+  [
+   "[custom: ${entry.customType}]",
+   "[своё: ${entry.customType}]"
+  ],
+  [
+   "[edit: ",
+   "[правка: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "[edit: ${path}]",
+   "[правка: ${path}]"
+  ],
+  [
+   "[Extensions]",
+   "[Расширения]"
+  ],
+  [
+   "[find: ${pattern} in ${path}]",
+   "[поиск: ${pattern} в ${path}]"
+  ],
+  [
+   "[grep: /${pattern}/ in ${path}]",
+   "[grep: /${pattern}/ в ${path}]"
+  ],
+  [
+   "[label: ",
+   "[метка: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "[label: ${entry.label ?? \"(cleared)\"}]",
+   "[метка: ${entry.label ?? \"(снята)\"}]"
+  ],
+  [
+   "[model: ${entry.modelId}]",
+   "[модель: ${entry.modelId}]"
+  ],
+  [
+   "[read: ",
+   "[чтение: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "[read: ${path}${formatReadLineRange(args.offset, args.limit)}]",
+   "[чтение: ${path}${formatReadLineRange(args.offset, args.limit)}]"
+  ],
+  [
+   "[Skills]",
+   "[Навыки]"
+  ],
+  [
+   "[thinking: ${entry.thinkingLevel}]",
+   "[размышления: ${entry.thinkingLevel}]"
+  ],
+  [
+   "[write: ",
+   "[запись: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "[write: ${path}]",
+   "[запись: ${path}]"
+  ],
+  [
+   "**Branch Summary",
+   "**Сводка ветки",
+   "ui",
+   "sub"
+  ],
+  [
+   "**Compacted from ${tokenStr} tokens**",
+   "**Сжато из ${tokenStr} токенов**"
+  ],
+  [
+   "**Editing**",
+   "**Редактирование**",
+   "ui",
+   "sub"
+  ],
+  [
+   "**Extensions**",
+   "**Расширения**",
+   "ui",
+   "sub"
+  ],
+  [
+   "**Navigation**",
+   "**Навигация**",
+   "ui",
+   "sub"
+  ],
+  [
+   "**Other**",
+   "**Прочее**",
+   "ui",
+   "sub"
+  ],
+  [
+   "<level>",
+   "<уровень>"
+  ],
+  [
+   "<provider/model>",
+   "<провайдер/модель>"
+  ],
+  [
+   "◉ All",
+   "◉ Все"
+  ],
+  [
+   "◉ Current Folder",
+   "◉ Текущая папка"
+  ],
+  [
+   "○ Current Folder | ",
+   "○ Текущая папка | "
+  ],
+  [
+   "✓ New session started",
+   "✓ Новая сессия начата"
+  ],
+  [
+   "${compactionCount} times",
+   "${compactionCount} раз"
+  ],
+  [
+   "${count} configured",
+   "${count} настроено"
+  ],
+  [
+   "${stats.toolCalls} calls, ${stats.toolResults} results",
+   "${stats.toolCalls} вызовов, ${stats.toolResults} результатов"
+  ],
+  [
+   "1 time",
+   "1 раз"
+  ],
+  [
+   "Abort streaming or running bash command",
+   "Прервать поток или выполняемую команду bash",
+   "ui",
+   "sub"
+  ],
+  [
+   "Action when pressing Escape twice with empty editor",
+   "Действие при двойном Escape в пустом редакторе"
+  ],
+  [
+   "AI coding assistant with read, bash, edit, write tools",
+   "AI-ассистент для программирования с инструментами read, bash, edit, write",
+   "ui",
+   "sub"
+  ],
+  [
+   "Alias for remove",
+   "Синоним remove",
+   "ui",
+   "sub"
+  ],
+  [
+   "all enabled",
+   "включены все"
+  ],
+  [
+   "Already at this point",
+   "Уже в этой точке"
+  ],
+  [
+   "Always trust",
+   "Всегда доверять"
+  ],
+  [
+   "Anthropic extra usage",
+   "Дополнительное использование Anthropic"
+  ],
+  [
+   "API key (defaults to env vars)",
+   "API-ключ (по умолчанию из переменных окружения)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Append text or file contents to the system prompt (can be used multiple times)",
+   "Дописать текст или файл в системный промпт (можно несколько раз)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Applies to all tools, MCP tools included",
+   "Действует на все инструменты, включая MCP",
+   "ui",
+   "sub"
+  ],
+  [
+   "Assistant:",
+   "Ассистент:",
+   "ui",
+   "sub"
+  ],
+  [
+   "assistant: ",
+   "ассистент: "
+  ],
+  [
+   "Assistant: ",
+   "Ассистент: "
+  ],
+  [
+   "Auto-compact",
+   "Автосжатие"
+  ],
+  [
+   "Auto-compacting... ",
+   "Автосжатие контекста... ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Auto-resize images",
+   "Автоподгонка изображений"
+  ],
+  [
+   "Autocomplete max items",
+   "Максимум элементов автодополнения"
+  ],
+  [
+   "Automatic Theme",
+   "Автоматическая тема"
+  ],
+  [
+   "Automatically compact context when it gets too large",
+   "Автоматически сжимать контекст, когда он разрастается"
+  ],
+  [
+   "Bash command failed: ",
+   "Команда bash завершилась ошибкой: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Bash command failed: ${error instanceof Error ? error.message : \"Unknown error\"}",
+   "Команда bash завершилась ошибкой: ${error instanceof Error ? error.message : \"неизвестная ошибка\"}"
+  ],
+  [
+   "Block images",
+   "Блокировать изображения"
+  ],
+  [
+   "Branch summarization cancelled",
+   "Сводка ветки отменена"
+  ],
+  [
+   "Branch summary (",
+   "Сводка ветки ("
+  ],
+  [
+   "Browser open requested",
+   "Запрошено открытие браузера"
+  ],
+  [
+   "Built-in (project override)",
+   "Встроенные (переопределено проектом)"
+  ],
+  [
+   "Built-in Tool Names:",
+   "Имена встроенных инструментов:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Cache miss",
+   "Промах кеша"
+  ],
+  [
+   "Cache miss penalty: ",
+   "Штраф за промах кеша: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Cache misses",
+   "Промахи кеша"
+  ],
+  [
+   "Cache Re-billed: ",
+   "Повторно оплачено кеша: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Cache warming",
+   "Прогрев кеша"
+  ],
+  [
+   "Cache Warming",
+   "Прогрев кеша"
+  ],
+  [
+   "Cache warming: ",
+   "Прогрев кеша: "
+  ],
+  [
+   "Cached:",
+   "Из кеша:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Cached: ",
+   "Из кеша: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Cancel autocomplete",
+   "Отменить автодополнение",
+   "ui",
+   "sub"
+  ],
+  [
+   "Cancel or abort",
+   "Отменить или прервать"
+  ],
+  [
+   "Cancel selection",
+   "Отменить выбор"
+  ],
+  [
+   "Cannot delete the currently active session",
+   "Нельзя удалить активную сессию"
+  ],
+  [
+   "Change mode",
+   "Сменить режим"
+  ],
+  [
+   "Choose themes for terminal light and dark appearance.",
+   "Выберите темы для светлого и тёмного оформления терминала."
+  ],
+  [
+   "Clear all models",
+   "Сбросить все модели"
+  ],
+  [
+   "Clear editor",
+   "Очистить редактор"
+  ],
+  [
+   "Clear editor (first) / exit (second)",
+   "Очистить редактор / затем выход",
+   "ui",
+   "sub"
+  ],
+  [
+   "Clear empty rows when content shrinks (may cause flicker)",
+   "Очищать пустые строки при сжатии содержимого (может мигать)"
+  ],
+  [
+   "Clear on shrink",
+   "Очищать при сжатии"
+  ],
+  [
+   "clear/exit",
+   "очистить/выход"
+  ],
+  [
+   "Clipboard file path contains control characters",
+   "Путь из буфера обмена содержит управляющие символы"
+  ],
+  [
+   "Cloned to new session",
+   "Клонировано в новую сессию"
+  ],
+  [
+   "Close transcript search",
+   "Закрыть поиск по стенограмме"
+  ],
+  [
+   "Cmd+click to open",
+   "Cmd+клик — открыть"
+  ],
+  [
+   "Code copied to clipboard",
+   "Код скопирован в буфер обмена"
+  ],
+  [
+   "Collapse changelog",
+   "Сворачивать журнал изменений"
+  ],
+  [
+   "Color theme for the interface",
+   "Цветовая тема интерфейса"
+  ],
+  [
+   "Comma-separated allowlist of tool names or patterns (*) to enable",
+   "Белый список имён или шаблонов (*) инструментов через запятую",
+   "ui",
+   "sub"
+  ],
+  [
+   "Comma-separated denylist of tool names or patterns (*) to disable",
+   "Чёрный список имён или шаблонов (*) инструментов через запятую",
+   "ui",
+   "sub"
+  ],
+  [
+   "Comma-separated model patterns for Ctrl+P cycling",
+   "Шаблоны моделей через запятую для перебора по Ctrl+P",
+   "ui",
+   "sub"
+  ],
+  [
+   "Commands:",
+   "Команды:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Compacted from ${tokenStr} tokens (",
+   "Сжато из ${tokenStr} токенов ("
+  ],
+  [
+   "Compacting context... ",
+   "Сжимаю контекст... ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Compaction costs",
+   "Стоимость сжатия"
+  ],
+  [
+   "Config directory for settings, auth, and resources (overrides ",
+   "Каталог настроек, учётных данных и ресурсов (перекрывает ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Confirm selection",
+   "Подтвердить выбор"
+  ],
+  [
+   "Context",
+   "Контекст",
+   "ui",
+   "lit"
+  ],
+  [
+   "Context overflow detected, ",
+   "Контекст переполнен, "
+  ],
+  [
+   "Continue the most recent session for the current directory",
+   "Продолжить последнюю сессию текущего каталога",
+   "ui",
+   "sub"
+  ],
+  [
+   "Copied last agent message to clipboard",
+   "Последнее сообщение агента скопировано в буфер обмена"
+  ],
+  [
+   "Copied selected message to clipboard",
+   "Выбранное сообщение скопировано"
+  ],
+  [
+   "Copied URL to clipboard",
+   "URL скопирован в буфер обмена"
+  ],
+  [
+   "Copied!",
+   "Скопировано!"
+  ],
+  [
+   "Copy code manually",
+   "Скопируйте код вручную"
+  ],
+  [
+   "Copy selection",
+   "Копировать выделение"
+  ],
+  [
+   "Copy selection or last assistant message",
+   "Скопировать выделение или последнее сообщение ассистента",
+   "ui",
+   "sub"
+  ],
+  [
+   "Copying code...",
+   "Копирую код..."
+  ],
+  [
+   "Ctrl+click to open",
+   "Ctrl+клик — открыть"
+  ],
+  [
+   "ctrl+s sort · ctrl+n named · ctrl+d delete · ctrl+p path (off) · ctrl+r rename",
+   "ctrl+s — сортировка · ctrl+n — именованные · ctrl+d — удалить · ctrl+p — путь (выкл.) · ctrl+r — переименовать",
+   "ui",
+   "sub"
+  ],
+  [
+   "Current model does not support thinking",
+   "Текущая модель не поддерживает размышления"
+  ],
+  [
+   "Custom summarization instructions",
+   "Свои указания для сводки"
+  ],
+  [
+   "cycle inherit/+/-",
+   "цикл: наследовать/+/-"
+  ],
+  [
+   "Cycle models",
+   "Перебрать модели",
+   "ui",
+   "sub"
+  ],
+  [
+   "Cycle thinking level",
+   "Сменить уровень размышлений",
+   "ui",
+   "sub"
+  ],
+  [
+   "Cycle through the deleted text after pasting",
+   "Перебирать удалённый текст после вставки",
+   "ui",
+   "sub"
+  ],
+  [
+   "Cycle to next model",
+   "Следующая модель"
+  ],
+  [
+   "Cycle to previous model",
+   "Предыдущая модель"
+  ],
+  [
+   "Dark theme",
+   "Тёмная тема"
+  ],
+  [
+   "Dark Theme",
+   "Тёмная тема"
+  ],
+  [
+   "Debug output at ${new Date().toISOString()}",
+   "Отладочный вывод: ${new Date().toISOString()}"
+  ],
+  [
+   "Deep reasoning (~16k tokens)",
+   "Глубокие (~16k токенов)"
+  ],
+  [
+   "Default filter when opening /tree",
+   "Фильтр по умолчанию при открытии /tree"
+  ],
+  [
+   "Default model: ",
+   "Модель по умолчанию: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Default project trust",
+   "Доверие проекту по умолчанию"
+  ],
+  [
+   "Default thinking level per model",
+   "Уровень размышлений по умолчанию для модели"
+  ],
+  [
+   "Default thinking level: ",
+   "Уровень размышлений по умолчанию: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Delete character backward",
+   "Удалить символ слева"
+  ],
+  [
+   "Delete character forward",
+   "Удалить символ справа"
+  ],
+  [
+   "Delete session",
+   "Удалить сессию"
+  ],
+  [
+   "Delete session when query is empty",
+   "Удалить сессию при пустом запросе"
+  ],
+  [
+   "Delete session? ",
+   "Удалить сессию? ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Delete session? ${keyHint(\"tui.select.confirm\", \"confirm\")} · ${keyHint(\"tui.select.cancel\", \"cancel\")}",
+   "Удалить сессию? ${keyHint(\"tui.select.confirm\", \"подтвердить\")} · ${keyHint(\"tui.select.cancel\", \"отмена\")}"
+  ],
+  [
+   "Delete to end of line",
+   "Удалить до конца строки",
+   "ui",
+   "sub"
+  ],
+  [
+   "Delete to line end",
+   "Удалить до конца строки"
+  ],
+  [
+   "Delete to line start",
+   "Удалить до начала строки"
+  ],
+  [
+   "Delete to start of line",
+   "Удалить до начала строки",
+   "ui",
+   "sub"
+  ],
+  [
+   "Delete word backward",
+   "Удалить слово слева"
+  ],
+  [
+   "Delete word backwards",
+   "Удалить слово назад",
+   "ui",
+   "sub"
+  ],
+  [
+   "Delete word forward",
+   "Удалить слово справа"
+  ],
+  [
+   "Delete word forwards",
+   "Удалить слово вперёд",
+   "ui",
+   "sub"
+  ],
+  [
+   "Directory for session storage and lookup (overrides ",
+   "Каталог хранения и поиска сессий (перекрывает ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable AGENTS.md and CLAUDE.md discovery and loading",
+   "Отключить поиск и загрузку AGENTS.md и CLAUDE.md",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable all tools by default (built-in and extension)",
+   "Отключить все инструменты (встроенные и расширения)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable built-in MCP support: no servers connect and no MCP tools",
+   "Отключить встроенную поддержку MCP: ни серверов, ни MCP-инструментов",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable built-in tools by default but keep extension/custom tools enabled",
+   "Отключить встроенные инструменты, оставив инструменты расширений",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable extension discovery and built-in extensions (explicit -e paths still work)",
+   "Отключить поиск расширений и встроенные расширения (явные -e работают)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable prompt template discovery and loading",
+   "Отключить поиск и загрузку шаблонов промптов",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable skills discovery and loading",
+   "Отключить поиск и загрузку навыков",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable startup network operations (same as PI_OFFLINE=1)",
+   "Отключить сетевые операции при запуске (как PI_OFFLINE=1)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable theme discovery and loading",
+   "Отключить поиск и загрузку тем",
+   "ui",
+   "sub"
+  ],
+  [
+   "Disable verbose printing at startup (header: keep only the startup header)",
+   "Отключить подробный вывод при старте (оставить только заголовок запуска)"
+  ],
+  [
+   "Don't save session (ephemeral)",
+   "Не сохранять сессию (временная)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Don't share",
+   "Не делиться"
+  ],
+  [
+   "Double-escape action",
+   "Действие двойного Esc"
+  ],
+  [
+   "drop files",
+   "перетащите файлы"
+  ],
+  [
+   "e.g., ${placeholder}",
+   "например, ${placeholder}"
+  ],
+  [
+   "Edit files with find/replace",
+   "Править файлы заменой find/replace",
+   "ui",
+   "sub"
+  ],
+  [
+   "Edit message in external editor",
+   "Править сообщение во внешнем редакторе",
+   "ui",
+   "sub"
+  ],
+  [
+   "Edit tree label",
+   "Изменить метку дерева"
+  ],
+  [
+   "Editor padding",
+   "Отступы редактора"
+  ],
+  [
+   "Enable all models",
+   "Включить все модели"
+  ],
+  [
+   "Enable or disable individual warnings",
+   "Включить или отключить отдельные предупреждения"
+  ],
+  [
+   "End of line",
+   "Конец строки",
+   "ui",
+   "sub"
+  ],
+  [
+   "End option parsing; treat remaining arguments as messages/files",
+   "Завершить разбор опций; остальное — сообщения и файлы",
+   "ui",
+   "sub"
+  ],
+  [
+   "Enter code: ${info.userCode}",
+   "Введите код: ${info.userCode}"
+  ],
+  [
+   "enter select",
+   "enter — выбрать",
+   "ui",
+   "sub"
+  ],
+  [
+   "Enter while streaming queues steering messages. 'one-at-a-time': deliver one, wait for response. 'all': deliver all at once.",
+   "Enter во время потока ставит сообщения управления в очередь. 'one-at-a-time': по одному, ожидая ответа. 'all': всё сразу."
+  ],
+  [
+   "env: ${status.source}",
+   "переменная: ${status.source}"
+  ],
+  [
+   "Environment Variables:",
+   "Переменные окружения:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Error:",
+   "Ошибка:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Error: ${errorMessage}",
+   "Ошибка: ${errorMessage}"
+  ],
+  [
+   "Error: ${errorMsg}",
+   "Ошибка: ${errorMsg}"
+  ],
+  [
+   "escape/ctrl+c cancel",
+   "escape/ctrl+c — отмена",
+   "ui",
+   "sub"
+  ],
+  [
+   "Examples:",
+   "Примеры:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Execute bash commands",
+   "Выполнять команды bash",
+   "ui",
+   "sub"
+  ],
+  [
+   "Execute PowerShell commands on Windows",
+   "Выполнять команды PowerShell в Windows",
+   "ui",
+   "sub"
+  ],
+  [
+   "Exit (when editor is empty)",
+   "Выход (при пустом редакторе)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Exit when editor is empty",
+   "Выход при пустом редакторе"
+  ],
+  [
+   "Export session file to HTML and exit",
+   "Экспортировать сессию в HTML и выйти",
+   "ui",
+   "sub"
+  ],
+  [
+   "Extension Updates",
+   "Обновления расширений"
+  ],
+  [
+   "Extensions",
+   "Расширения",
+   "ui",
+   "lit"
+  ],
+  [
+   "Extra-high reasoning (~32k tokens)",
+   "Очень глубокие (~32k токенов)"
+  ],
+  [
+   "Failed to create session",
+   "Не удалось создать сессию"
+  ],
+  [
+   "Failed to delete: ",
+   "Не удалось удалить: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Failed to delete: ${errorMessage}",
+   "Не удалось удалить: ${errorMessage}"
+  ],
+  [
+   "Failed to export session: ",
+   "Не удалось экспортировать сессию: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Failed to export session: ${error instanceof Error ? error.message : \"Unknown error\"}",
+   "Не удалось экспортировать сессию: ${error instanceof Error ? error.message : \"Неизвестная ошибка\"}"
+  ],
+  [
+   "Failed to load sessions: ${message}",
+   "Не удалось загрузить сессии: ${message}"
+  ],
+  [
+   "Failed to resume session",
+   "Не удалось продолжить сессию"
+  ],
+  [
+   "Fallback behavior when no extension or saved trust decision decides project trust",
+   "Поведение, когда ни расширение, ни сохранённое решение не задают доверие проекту"
+  ],
+  [
+   "File:",
+   "Файл:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Find files by glob pattern (read-only, off by default)",
+   "Искать файлы по glob-шаблону (только чтение, по умолчанию выкл.)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Find in transcript",
+   "Поиск по стенограмме"
+  ],
+  [
+   "Fold tree branch or move up",
+   "Свернуть ветку или вверх"
+  ],
+  [
+   "Follow-up mode",
+   "Режим продолжений"
+  ],
+  [
+   "for commands",
+   "команды"
+  ],
+  [
+   "for external editor",
+   "внешний редактор"
+  ],
+  [
+   "Force verbose startup (overrides quietStartup setting)",
+   "Принудительно подробный запуск (перекрывает quietStartup)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Fork a session by file path or full/partial ID into the current directory",
+   "Ответвить сессию по пути или ID в текущий каталог",
+   "ui",
+   "sub"
+  ],
+  [
+   "Fork current session",
+   "Ответвить текущую сессию"
+  ],
+  [
+   "Fork from Message",
+   "Ответвить от сообщения"
+  ],
+  [
+   "Forked to new session",
+   "Ответвлено в новую сессию"
+  ],
+  [
+   "Fullscreen copy on select",
+   "Копировать при выделении в полноэкранном режиме"
+  ],
+  [
+   "Fullscreen exit output",
+   "Вывод при выходе из полноэкранного режима"
+  ],
+  [
+   "Fullscreen layout is not initialized",
+   "Полноэкранная раскладка не инициализирована"
+  ],
+  [
+   "Fullscreen scrollbar",
+   "Полоса прокрутки полноэкранного режима"
+  ],
+  [
+   "Fullscreen wheel scrolling",
+   "Прокрутка колесом в полноэкранном режиме"
+  ],
+  [
+   "Global Resources",
+   "Глобальные ресурсы"
+  ],
+  [
+   "Hide thinking",
+   "Скрывать размышления"
+  ],
+  [
+   "Hide thinking blocks in assistant responses",
+   "Скрывать блоки размышлений в ответах ассистента"
+  ],
+  [
+   "Horizontal padding for input editor (0-3)",
+   "Горизонтальные отступы поля ввода (0-3)"
+  ],
+  [
+   "Horizontal padding for messages, tool output, and command output",
+   "Горизонтальные отступы сообщений, вывода инструментов и команд"
+  ],
+  [
+   "HTTP idle timeout",
+   "Таймаут простоя HTTP"
+  ],
+  [
+   "HTTP idle timeout: ",
+   "Таймаут простоя HTTP: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Ignore project-local files for this run",
+   "Игнорировать локальные файлы проекта в этом запуске",
+   "ui",
+   "sub"
+  ],
+  [
+   "Image width",
+   "Ширина изображения"
+  ],
+  [
+   "Inactive (waiting for first request)",
+   "Неактивен (ждёт первого запроса)"
+  ],
+  [
+   "Input:",
+   "Ввод:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Input: ",
+   "Ввод: "
+  ],
+  [
+   "Insert newline",
+   "Новая строка"
+  ],
+  [
+   "Install extension source and add to settings",
+   "Установить источник расширения и добавить в настройки",
+   "ui",
+   "sub"
+  ],
+  [
+   "Interface layout; regular mode uses the terminal's normal scrollback",
+   "Раскладка интерфейса; обычный режим использует обычную прокрутку терминала"
+  ],
+  [
+   "interrupt",
+   "прервать"
+  ],
+  [
+   "Jump backward to character",
+   "Перейти назад к символу",
+   "ui",
+   "sub"
+  ],
+  [
+   "Jump forward to character",
+   "Перейти вперёд к символу",
+   "ui",
+   "sub"
+  ],
+  [
+   "Jump to next semantic prompt",
+   "К следующему промпту"
+  ],
+  [
+   "Jump to previous semantic prompt",
+   "К предыдущему промпту"
+  ],
+  [
+   "Keeps MCP tools unless an entry starts with mcp__",
+   "Оставляет MCP-инструменты, если запись не начинается с mcp__",
+   "ui",
+   "sub"
+  ],
+  [
+   "Keyboard Shortcuts",
+   "Горячие клавиши"
+  ],
+  [
+   "Label (empty to remove):",
+   "Метка (пусто — удалить):"
+  ],
+  [
+   "Light reasoning (~2k tokens)",
+   "Лёгкие (~2k токенов)"
+  ],
+  [
+   "Light theme",
+   "Светлая тема"
+  ],
+  [
+   "Light Theme",
+   "Светлая тема"
+  ],
+  [
+   "Light/dark detection requires terminal support.",
+   "Определение светлого/тёмного требует поддержки терминала."
+  ],
+  [
+   "List available models (with optional fuzzy search)",
+   "Показать доступные модели (с нечётким поиском)",
+   "ui",
+   "sub"
+  ],
+  [
+   "List directory contents (read-only, off by default)",
+   "Показать содержимое каталога (только чтение, по умолчанию выкл.)",
+   "ui",
+   "sub"
+  ],
+  [
+   "List installed extensions from settings",
+   "Показать установленные расширения из настроек",
+   "ui",
+   "sub"
+  ],
+  [
+   "Load a prompt template file or directory (can be used multiple times)",
+   "Загрузить файл или каталог шаблона промпта (можно несколько раз)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Load a skill file or directory (can be used multiple times)",
+   "Загрузить файл или каталог навыка (можно несколько раз)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Load a theme file or directory (can be used multiple times)",
+   "Загрузить файл или каталог темы (можно несколько раз)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Load an extension file or builtin:<name> (can be used multiple times)",
+   "Загрузить файл расширения или builtin:<name> (можно несколько раз)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Log in or out, print credentials, or check provider readiness",
+   "Вход и выход, печать учётных данных или проверка провайдера",
+   "ui",
+   "sub"
+  ],
+  [
+   "Log in to a provider or configure an API key first",
+   "Сначала войдите в провайдера или настройте API-ключ"
+  ],
+  [
+   "Login to ",
+   "Вход в ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Login to ${providerName}",
+   "Вход в ${providerName}"
+  ],
+  [
+   "Manage MCP servers",
+   "Управление MCP-серверами",
+   "ui",
+   "sub"
+  ],
+  [
+   "Max visible items in autocomplete dropdown (3-20)",
+   "Максимум видимых элементов списка автодополнения (3-20)"
+  ],
+  [
+   "Maximum idle gap while waiting for HTTP headers or body chunks. Disable for local models that pause longer than five minutes.",
+   "Максимальный простой в ожидании заголовков или частей тела HTTP. Отключите для локальных моделей с паузами дольше пяти минут."
+  ],
+  [
+   "Maximum reasoning",
+   "Максимальные размышления"
+  ],
+  [
+   "Mermaid diagram not rendered: needs ${art.width} columns, ${context.availableWidth} available",
+   "Диаграмма Mermaid не отрисована: нужно ${art.width} столбцов, доступно ${context.availableWidth}"
+  ],
+  [
+   "Mermaid diagrams",
+   "Диаграммы Mermaid"
+  ],
+  [
+   "Messages",
+   "Сообщения"
+  ],
+  [
+   "Migrated credentials to auth.json: ${migratedProviders.join(\", \")}",
+   "Учётные данные перенесены в auth.json: ${migratedProviders.join(\", \")}"
+  ],
+  [
+   "Mode:",
+   "Режим:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Mode: ",
+   "Режим: "
+  ],
+  [
+   "Model catalogs refreshed.",
+   "Каталоги моделей обновлены."
+  ],
+  [
+   "Model Configuration",
+   "Настройка моделей"
+  ],
+  [
+   "Model pattern or ID (supports \"provider/id\" and optional \":<thinking>\")",
+   "Шаблон или ID модели (поддерживает \"provider/id\" и \":<thinking>\")",
+   "ui",
+   "sub"
+  ],
+  [
+   "Model refresh timed out; showing cached models.",
+   "Обновление каталогов не уложилось по времени; показаны кешированные модели."
+  ],
+  [
+   "Model scope: ",
+   "Область моделей: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Model selection saved to settings",
+   "Выбор модели сохранён в настройках"
+  ],
+  [
+   "Model unavailable",
+   "Модель недоступна"
+  ],
+  [
+   "Model: ",
+   "Модель: "
+  ],
+  [
+   "Moderate reasoning (~8k tokens)",
+   "Средние (~8k токенов)"
+  ],
+  [
+   "more",
+   "ещё"
+  ],
+  [
+   "Move by word",
+   "По словам",
+   "ui",
+   "sub"
+  ],
+  [
+   "Move cursor / browse history",
+   "Курсор / история ввода",
+   "ui",
+   "sub"
+  ],
+  [
+   "Move cursor down",
+   "Курсор вниз"
+  ],
+  [
+   "Move cursor left",
+   "Курсор влево"
+  ],
+  [
+   "Move cursor right",
+   "Курсор вправо"
+  ],
+  [
+   "Move cursor up",
+   "Курсор вверх"
+  ],
+  [
+   "Move cursor word left",
+   "Курсор на слово влево"
+  ],
+  [
+   "Move cursor word right",
+   "Курсор на слово вправо"
+  ],
+  [
+   "Move model down in order",
+   "Модель ниже в списке"
+  ],
+  [
+   "Move model up in order",
+   "Модель выше в списке"
+  ],
+  [
+   "Move selection down",
+   "Выделение вниз"
+  ],
+  [
+   "Move selection up",
+   "Выделение вверх"
+  ],
+  [
+   "Move to line end",
+   "В конец строки"
+  ],
+  [
+   "Move to line start",
+   "В начало строки"
+  ],
+  [
+   "Name: ",
+   "Имя: "
+  ],
+  [
+   "navigate",
+   "выбор",
+   "ui",
+   "sub"
+  ],
+  [
+   "Navigated to selected point",
+   "Переход выполнен"
+  ],
+  [
+   "Navigation cancelled",
+   "Переход отменён"
+  ],
+  [
+   "Never trust",
+   "Не доверять"
+  ],
+  [
+   "New line",
+   "Новая строка",
+   "ui",
+   "sub"
+  ],
+  [
+   "New version ",
+   "Новая версия ",
+   "ui",
+   "sub"
+  ],
+  [
+   "New version ${release.version} is available. Run ",
+   "Доступна новая версия ${release.version}. Запустите "
+  ],
+  [
+   "No agent messages to copy yet.",
+   "Сообщений агента пока нет."
+  ],
+  [
+   "No entries in session",
+   "В сессии нет записей"
+  ],
+  [
+   "No matches",
+   "Нет совпадений"
+  ],
+  [
+   "No matching providers",
+   "Подходящих провайдеров нет"
+  ],
+  [
+   "No messages to fork from",
+   "Нет сообщений, от которых можно ответвить сессию"
+  ],
+  [
+   "No models available",
+   "Модели недоступны",
+   "ui",
+   "sub"
+  ],
+  [
+   "No named sessions found. Press ${toggleKey} to show all.",
+   "Именованных сессий нет. Нажмите ${toggleKey}, чтобы увидеть все."
+  ],
+  [
+   "No named sessions in current folder. Press ${toggleKey} to show all, or ${keyText(\"tui.input.tab\")} to view all.",
+   "Именованных сессий в текущей папке нет. Нажмите ${toggleKey}, чтобы увидеть все, или ${keyText(\"tui.input.tab\")} для всех сессий."
+  ],
+  [
+   "No providers available",
+   "Провайдеры недоступны"
+  ],
+  [
+   "No providers logged in. Use /login first.",
+   "Нет входов в провайдеров. Сначала /login."
+  ],
+  [
+   "No queued messages to restore",
+   "Нет сообщений в очереди для восстановления"
+  ],
+  [
+   "No reasoning",
+   "Без размышлений"
+  ],
+  [
+   "No sessions in current folder. Press ${keyText(\"tui.input.tab\")} to view all.",
+   "В текущей папке сессий нет. Нажмите ${keyText(\"tui.input.tab\")}, чтобы увидеть все."
+  ],
+  [
+   "No summary",
+   "Без сводки"
+  ],
+  [
+   "no-model",
+   "без модели"
+  ],
+  [
+   "Non-interactive mode: process prompt and exit",
+   "Неинтерактивный режим: обработать промпт и выйти",
+   "ui",
+   "sub"
+  ],
+  [
+   "Nothing to clone yet",
+   "Пока нечего клонировать"
+  ],
+  [
+   "Notices about cache misses, cache warming, compaction costs and dropped reasoning",
+   "Уведомления о промахах кеша, прогреве, стоимости сжатия и потерях размышлений"
+  ],
+  [
+   "off; streaming while the agent runs; idle also between runs while continuation stays profitable",
+   "выкл.; во время работы агента; и между запусками, пока продолжение выгодно"
+  ],
+  [
+   "Only +name/-name entries add to or remove from the defaults",
+   "Только записи +имя/-имя добавляют или убирают из набора по умолчанию",
+   "ui",
+   "sub"
+  ],
+  [
+   "Only one model available",
+   "Доступна только одна модель"
+  ],
+  [
+   "Only one model in scope",
+   "В области видимости только одна модель"
+  ],
+  [
+   "Only showing models from configured providers. Use /login to add providers.",
+   "Показаны модели только настроенных провайдеров. Добавьте провайдера через /login."
+  ],
+  [
+   "Open a session by file path or full/partial ID",
+   "Открыть сессию по пути или полному/частичному ID",
+   "ui",
+   "sub"
+  ],
+  [
+   "Open external editor",
+   "Открыть внешний редактор"
+  ],
+  [
+   "Open model selector",
+   "Открыть выбор модели",
+   "ui",
+   "sub"
+  ],
+  [
+   "Open session tree",
+   "Открыть дерево сессии"
+  ],
+  [
+   "Open TUI to enable/disable package resources (Tab switches scope)",
+   "Открыть TUI для включения/отключения ресурсов пакетов (Tab меняет область)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Operation aborted",
+   "Операция прервана"
+  ],
+  [
+   "Opt-in to anonymous usage data sharing?",
+   "Разрешить отправку анонимных данных об использовании?"
+  ],
+  [
+   "Options:",
+   "Параметры:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Output mode: text (default), json, or rpc",
+   "Режим вывода: text (по умолчанию), json или rpc",
+   "ui",
+   "sub"
+  ],
+  [
+   "Output padding",
+   "Отступы вывода"
+  ],
+  [
+   "Output:",
+   "Вывод:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Output: ",
+   "Вывод: "
+  ],
+  [
+   "Package Updates Available",
+   "Доступны обновления пакетов"
+  ],
+  [
+   "Page down",
+   "Страница вниз"
+  ],
+  [
+   "Page up",
+   "Страница вверх"
+  ],
+  [
+   "Paste files on macOS, images, or text from clipboard",
+   "Вставить файлы (macOS), изображения или текст из буфера обмена",
+   "ui",
+   "sub"
+  ],
+  [
+   "Paste the most-recently-deleted text",
+   "Вставить последний удалённый текст",
+   "ui",
+   "sub"
+  ],
+  [
+   "Path completion / accept autocomplete",
+   "Дополнение пути / принять автодополнение",
+   "ui",
+   "sub"
+  ],
+  [
+   "Per-Model Thinking Level",
+   "Уровень размышлений по моделям"
+  ],
+  [
+   "Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.",
+   "Pi умеет рассказывать о своих возможностях и сам находит свою документацию. Спросите, как пользоваться Pi или как его расширить."
+  ],
+  [
+   "Pick a session to resume",
+   "Выбрать сессию для продолжения",
+   "ui",
+   "sub"
+  ],
+  [
+   "Preferred inline image width in terminal cells",
+   "Ширина изображения в ячейках терминала"
+  ],
+  [
+   "Preferred transport for providers that support multiple transports",
+   "Предпочтительный транспорт, если провайдер поддерживает несколько"
+  ],
+  [
+   "Press ${keyText(\"app.tools.expand\")} to show full startup help",
+   "Нажмите ${keyText(\"app.tools.expand\")} — полная справка по запуску"
+  ],
+  [
+   "Prevent images from being sent to LLM providers",
+   "Не отправлять изображения провайдерам LLM"
+  ],
+  [
+   "Print the transcript or only a session resume hint when exiting fullscreen mode",
+   "Печатать стенограмму или только подсказку о продолжении сессии при выходе из полноэкранного режима"
+  ],
+  [
+   "Project (${formatBaseDir(metadata.baseDir)})",
+   "Проект (${formatBaseDir(metadata.baseDir)})"
+  ],
+  [
+   "Project Local Resources",
+   "Локальные ресурсы проекта"
+  ],
+  [
+   "Project settings",
+   "Настройки проекта"
+  ],
+  [
+   "Project trust",
+   "Доверие проекту"
+  ],
+  [
+   "Prompts",
+   "Промпты",
+   "ui",
+   "lit"
+  ],
+  [
+   "Provider to search for --model (requires --model)",
+   "Провайдер для поиска --model (нужен --model)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Queue follow-up message",
+   "Поставить сообщение в очередь",
+   "ui",
+   "sub"
+  ],
+  [
+   "Quiet startup",
+   "Тихий запуск"
+  ],
+  [
+   "rawKeyHint(\"/\",\"commands\")",
+   "rawKeyHint(\"/\",\"команды\")",
+   "ui",
+   "sub"
+  ],
+  [
+   "Read file contents",
+   "Читать содержимое файлов",
+   "ui",
+   "sub"
+  ],
+  [
+   "Reasoning drops",
+   "Потери размышлений"
+  ],
+  [
+   "Refresh cost: ",
+   "Стоимость прогрева: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Refreshing model catalogs…",
+   "Обновляю каталоги моделей…"
+  ],
+  [
+   "Register skills as /skill:name commands",
+   "Регистрировать навыки как команды /skill:имя"
+  ],
+  [
+   "Reloaded keybindings, extensions, skills, prompts, themes, and context files",
+   "Перезагружены клавиши, расширения, навыки, промпты, темы и файлы контекста"
+  ],
+  [
+   "Reloading keybindings, extensions, skills, prompts, themes, and context files...",
+   "Перезагружаю клавиши, расширения, навыки, промпты, темы и файлы контекста..."
+  ],
+  [
+   "Remove extension source from settings",
+   "Удалить источник расширения из настроек",
+   "ui",
+   "sub"
+  ],
+  [
+   "Rename session",
+   "Переименовать сессию"
+  ],
+  [
+   "Rename Session",
+   "Переименовать сессию"
+  ],
+  [
+   "Render images inline in terminal",
+   "Рисовать изображения прямо в терминале"
+  ],
+  [
+   "Render Mermaid code blocks as Unicode diagrams",
+   "Рисовать блоки Mermaid как Unicode-диаграммы"
+  ],
+  [
+   "Resize large images to 2000x2000 max for better model compatibility",
+   "Уменьшать большие изображения до 2000x2000 для совместимости с моделями"
+  ],
+  [
+   "Response was truncated before completion.",
+   "Ответ обрезан до завершения."
+  ],
+  [
+   "Restore queued messages",
+   "Вернуть очередь сообщений",
+   "ui",
+   "sub"
+  ],
+  [
+   "Restored ",
+   "Возвращено ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Restored ${restored} queued message${restored > 1 ? \"s\" : \"\"} to editor",
+   "В редактор возвращено сообщений из очереди: ${restored}"
+  ],
+  [
+   "Resume a session",
+   "Продолжить сессию"
+  ],
+  [
+   "Resume cancelled",
+   "Продолжение отменено"
+  ],
+  [
+   "Resume Session (All)",
+   "Продолжить сессию (все)"
+  ],
+  [
+   "Resume Session (Current Folder)",
+   "Продолжить сессию (текущая папка)"
+  ],
+  [
+   "Resumed session",
+   "Сессия продолжена"
+  ],
+  [
+   "Revert to global default (${config.thinkingLevel})",
+   "Вернуть глобальное значение (${config.thinkingLevel})"
+  ],
+  [
+   "Run bash command",
+   "Выполнить команду bash",
+   "ui",
+   "sub"
+  ],
+  [
+   "Run bash command (excluded from context)",
+   "Выполнить команду bash (вне контекста)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Running... (${keyText(\"app.interrupt\")} to cancel)",
+   "Выполняется... (${keyText(\"app.interrupt\")} — отмена)"
+  ],
+  [
+   "save and go back",
+   "сохранить и вернуться"
+  ],
+  [
+   "Save and go back",
+   "Сохранить и вернуться"
+  ],
+  [
+   "Save model selection",
+   "Сохранить выбор модели"
+  ],
+  [
+   "Save thinking level",
+   "Сохранить уровень размышлений"
+  ],
+  [
+   "Saved decision: ",
+   "Сохранённое решение: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Saved decision: ${formatDecision(this.trustOptions[0]?.savedPath, options.savedDecision)}",
+   "Сохранённое решение: ${formatDecision(this.trustOptions[0]?.savedPath, options.savedDecision)}"
+  ],
+  [
+   "Scope: ",
+   "Область: "
+  ],
+  [
+   "Scroll by page",
+   "Прокрутка страницами",
+   "ui",
+   "sub"
+  ],
+  [
+   "Scroll viewport down half a page",
+   "Прокрутить на полстраницы вниз"
+  ],
+  [
+   "Scroll viewport down one line",
+   "Прокрутить на строку вниз"
+  ],
+  [
+   "Scroll viewport down one page",
+   "Прокрутить на страницу вниз"
+  ],
+  [
+   "Scroll viewport to bottom",
+   "В конец"
+  ],
+  [
+   "Scroll viewport to top",
+   "В начало"
+  ],
+  [
+   "Scroll viewport up half a page",
+   "Прокрутить на полстраницы вверх"
+  ],
+  [
+   "Scroll viewport up one line",
+   "Прокрутить на строку вверх"
+  ],
+  [
+   "Scroll viewport up one page",
+   "Прокрутить на страницу вверх"
+  ],
+  [
+   "Scrollbar behavior in fullscreen mode; has no effect in regular mode",
+   "Поведение полосы прокрутки в полноэкранном режиме; в обычном не действует"
+  ],
+  [
+   "Search file contents (read-only, off by default)",
+   "Искать по содержимому файлов (только чтение, по умолчанию выкл.)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Search the primary scroll view",
+   "Поиск в основном окне"
+  ],
+  [
+   "Select a model to configure",
+   "Выберите модель для настройки"
+  ],
+  [
+   "Select a theme, or choose automatic to follow terminal appearance.",
+   "Выберите тему или «автоматически», чтобы следовать оформлению терминала."
+  ],
+  [
+   "Select a user message to copy the active path up to that point into a new session",
+   "Выберите сообщение пользователя, чтобы скопировать активный путь до него в новую сессию"
+  ],
+  [
+   "Select authentication method for ",
+   "Выберите способ входа для ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Select authentication method:",
+   "Выберите способ входа:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Select default thinking level for this model",
+   "Уровень размышлений по умолчанию для этой модели"
+  ],
+  [
+   "Select next prompt history entry",
+   "Следующая запись истории ввода"
+  ],
+  [
+   "Select previous prompt history entry",
+   "Предыдущая запись истории ввода"
+  ],
+  [
+   "Select provider to configure:",
+   "Выберите провайдера для настройки:"
+  ],
+  [
+   "Select provider to logout:",
+   "Выберите провайдера для выхода:"
+  ],
+  [
+   "Select the next search match",
+   "Следующее совпадение"
+  ],
+  [
+   "Select the previous search match",
+   "Предыдущее совпадение"
+  ],
+  [
+   "Select the theme to use for dark terminal appearance",
+   "Выберите тему для тёмного оформления терминала"
+  ],
+  [
+   "Select the theme to use for light terminal appearance",
+   "Выберите тему для светлого оформления терминала"
+  ],
+  [
+   "Selected entry has no text to copy",
+   "В выбранной записи нет текста"
+  ],
+  [
+   "Selection page down",
+   "Выделение на страницу вниз"
+  ],
+  [
+   "Selection page up",
+   "Выделение на страницу вверх"
+  ],
+  [
+   "Send message",
+   "Отправить сообщение",
+   "ui",
+   "sub"
+  ],
+  [
+   "Session compacted ${times}",
+   "Сессия сжата ${times}"
+  ],
+  [
+   "Session deleted",
+   "Сессия удалена"
+  ],
+  [
+   "Session exported to: ${filePath}",
+   "Сессия экспортирована: ${filePath}"
+  ],
+  [
+   "Session Info",
+   "Сведения о сессии"
+  ],
+  [
+   "Session moved to trash",
+   "Сессия перемещена в корзину"
+  ],
+  [
+   "Session name set: ${displayName}",
+   "Имя сессии: ${displayName}"
+  ],
+  [
+   "Session share destination",
+   "Куда делиться сессией"
+  ],
+  [
+   "Set session display name",
+   "Задать отображаемое имя сессии",
+   "ui",
+   "sub"
+  ],
+  [
+   "Set the initial interactive theme for this run",
+   "Задать начальную тему для этого запуска",
+   "ui",
+   "sub"
+  ],
+  [
+   "Set thinking level: off, minimal, low, medium, high, xhigh, max",
+   "Уровень размышлений: off, minimal, low, medium, high, xhigh, max",
+   "ui",
+   "sub"
+  ],
+  [
+   "Share anonymous usage data",
+   "Делиться анонимными данными"
+  ],
+  [
+   "Shortcut handler error: ",
+   "Ошибка обработчика горячей клавиши: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Shortcut handler error: ${err instanceof Error ? err.message : String(err)}",
+   "Ошибка обработчика горячей клавиши: ${err instanceof Error ? err.message : String(err)}"
+  ],
+  [
+   "Show a notice when a provider drops reasoning items from a request",
+   "Показывать, когда провайдер выбрасывает блоки размышлений из запроса"
+  ],
+  [
+   "Show a notice when a response re-bills a significant part of the prompt cache",
+   "Показывать, когда ответ заново оплачивает заметную часть кеша промпта"
+  ],
+  [
+   "Show condensed changelog after updates",
+   "Показывать краткий журнал изменений после обновления"
+  ],
+  [
+   "Show hardware cursor",
+   "Показывать аппаратный курсор"
+  ],
+  [
+   "Show help for install/remove/uninstall/update/list/config/auth/mcp",
+   "Справка по install/remove/uninstall/update/list/config/auth/mcp",
+   "ui",
+   "sub"
+  ],
+  [
+   "Show images",
+   "Показывать изображения"
+  ],
+  [
+   "Show images inline in terminal",
+   "Показывать изображения в терминале"
+  ],
+  [
+   "Show OSC 9;4 progress indicators in the terminal tab bar",
+   "Показывать индикаторы прогресса OSC 9;4 в заголовке вкладки терминала"
+  ],
+  [
+   "Show text placeholder instead",
+   "Показывать текстовую заглушку"
+  ],
+  [
+   "Show the cost of cache warming requests",
+   "Показывать стоимость запросов прогрева кеша"
+  ],
+  [
+   "Show the cost of compactions and branch summaries",
+   "Показывать стоимость сжатий и сводок веток"
+  ],
+  [
+   "Show this help",
+   "Показать эту справку",
+   "ui",
+   "sub"
+  ],
+  [
+   "Show version number",
+   "Показать номер версии",
+   "ui",
+   "sub"
+  ],
+  [
+   "Sign in with ",
+   "Войти через ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Sign in with an account",
+   "Войти по аккаунту",
+   "ui",
+   "sub"
+  ],
+  [
+   "Sign in with an API key",
+   "Войти по API-ключу",
+   "ui",
+   "sub"
+  ],
+  [
+   "Skill commands",
+   "Команды навыков"
+  ],
+  [
+   "Skills",
+   "Навыки",
+   "ui",
+   "lit"
+  ],
+  [
+   "skip setup",
+   "пропустить настройку"
+  ],
+  [
+   "Slash commands",
+   "Команды со слешем",
+   "ui",
+   "sub"
+  ],
+  [
+   "Sort: ",
+   "Сортировка: "
+  ],
+  [
+   "Start a new session",
+   "Начать новую сессию"
+  ],
+  [
+   "Start of line",
+   "Начало строки",
+   "ui",
+   "sub"
+  ],
+  [
+   "Startup is still in progress",
+   "Запуск ещё не завершён"
+  ],
+  [
+   "Status:",
+   "Состояние:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Status: ",
+   "Состояние: "
+  ],
+  [
+   "Steering mode",
+   "Режим управления"
+  ],
+  [
+   "Step ",
+   "Шаг ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Step ${stepIndex + 1}/${total} ·",
+   "Шаг ${stepIndex + 1}/${total} ·"
+  ],
+  [
+   "stored key did not resolve",
+   "сохранённый ключ не сработал"
+  ],
+  [
+   "Submit input",
+   "Отправить ввод"
+  ],
+  [
+   "Summarize branch?",
+   "Сделать сводку ветки?"
+  ],
+  [
+   "Summarize with custom prompt",
+   "Сводка по своему промпту"
+  ],
+  [
+   "Summarizing branch... ",
+   "Суммирую ветку... ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Supports globs (anthropic/*, *sonnet*) and fuzzy matching",
+   "Поддерживает glob-шаблоны (anthropic/*, *sonnet*) и нечёткий поиск",
+   "ui",
+   "sub"
+  ],
+  [
+   "Suspend to background",
+   "Приостановить в фон",
+   "ui",
+   "sub"
+  ],
+  [
+   "Suspend to background is not supported on Windows",
+   "Приостановка в фон в Windows не поддерживается"
+  ],
+  [
+   "switch mode",
+   "сменить режим"
+  ],
+  [
+   "Switch to one theme for light and dark",
+   "Перейти на одну тему для светлого и тёмного"
+  ],
+  [
+   "System prompt (default: coding assistant prompt)",
+   "Системный промпт (по умолчанию — промпт ассистента)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Tab / autocomplete",
+   "Tab / автодополнение"
+  ],
+  [
+   "tab scope · re:<pattern> regex · \"phrase\" exact",
+   "tab — область · re:<шаблон> — regex · \"фраза\" — точно",
+   "ui",
+   "sub"
+  ],
+  [
+   "Terminal progress",
+   "Прогресс в терминале"
+  ],
+  [
+   "Theme created from your terminal's colors",
+   "Тема из цветов вашего терминала"
+  ],
+  [
+   "Theme to use in automatic mode when the terminal is dark",
+   "Тема для автоматического режима при тёмном терминале"
+  ],
+  [
+   "Theme to use in automatic mode when the terminal is light",
+   "Тема для автоматического режима при светлом терминале"
+  ],
+  [
+   "Themes",
+   "Темы",
+   "ui",
+   "lit"
+  ],
+  [
+   "Thinking blocks: ",
+   "Блоки размышлений: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Thinking blocks: ${this.hideThinkingBlock ? \"hidden\" : \"visible\"}",
+   "Блоки размышлений: ${this.hideThinkingBlock ? \"скрыты\" : \"видны\"}"
+  ],
+  [
+   "Thinking Level",
+   "Уровень размышлений"
+  ],
+  [
+   "Thinking level: ${newLevel}",
+   "Уровень размышлений: ${newLevel}"
+  ],
+  [
+   "to attach",
+   "прикрепить"
+  ],
+  [
+   "to cancel",
+   "— отмена",
+   "ui",
+   "sub"
+  ],
+  [
+   "to clear",
+   "очистить"
+  ],
+  [
+   "to close",
+   "— закрыть",
+   "ui",
+   "sub"
+  ],
+  [
+   "to collapse",
+   "свернуть"
+  ],
+  [
+   "to confirm",
+   "— подтвердить",
+   "ui",
+   "sub"
+  ],
+  [
+   "to copy",
+   "копировать"
+  ],
+  [
+   "to copy code",
+   "скопировать код"
+  ],
+  [
+   "to cycle models",
+   "перебрать модели"
+  ],
+  [
+   "to cycle thinking level",
+   "сменить уровень размышлений"
+  ],
+  [
+   "to delete to end",
+   "удалить до конца строки"
+  ],
+  [
+   "to edit all queued messages",
+   "править очередь сообщений"
+  ],
+  [
+   "to exit",
+   "выход"
+  ],
+  [
+   "to exit (empty)",
+   "выход (пустой ввод)"
+  ],
+  [
+   "to expand",
+   "развернуть"
+  ],
+  [
+   "to expand thinking",
+   "развернуть размышления"
+  ],
+  [
+   "to expand tools",
+   "развернуть инструменты"
+  ],
+  [
+   "to go back",
+   "— назад",
+   "ui",
+   "sub"
+  ],
+  [
+   "to interrupt",
+   "прервать"
+  ],
+  [
+   "to open browser",
+   "открыть браузер"
+  ],
+  [
+   "to open browser and copy code",
+   "открыть браузер и скопировать код"
+  ],
+  [
+   "to paste files on macOS, images, or text",
+   "вставить файлы (macOS), изображения или текст"
+  ],
+  [
+   "to queue follow-up",
+   "добавить в очередь"
+  ],
+  [
+   "to run bash",
+   "запустить bash"
+  ],
+  [
+   "to run bash (no context)",
+   "запустить bash (без контекста)"
+  ],
+  [
+   "to save",
+   "— сохранить",
+   "ui",
+   "sub"
+  ],
+  [
+   "to select",
+   "— выбрать",
+   "ui",
+   "sub"
+  ],
+  [
+   "to select model",
+   "выбрать модель"
+  ],
+  [
+   "to set as default",
+   "— по умолчанию",
+   "ui",
+   "sub"
+  ],
+  [
+   "to submit",
+   "— отправить",
+   "ui",
+   "sub"
+  ],
+  [
+   "to suspend",
+   "в фон"
+  ],
+  [
+   "Toggle all models for provider",
+   "Переключить все модели провайдера"
+  ],
+  [
+   "Toggle named session filter",
+   "Переключить фильтр именованных сессий"
+  ],
+  [
+   "Toggle session path display",
+   "Переключить показ пути сессии"
+  ],
+  [
+   "Toggle session sort mode",
+   "Переключить сортировку сессий"
+  ],
+  [
+   "Toggle thinking block visibility",
+   "Переключить видимость блоков размышлений",
+   "ui",
+   "sub"
+  ],
+  [
+   "Toggle thinking blocks",
+   "Переключить блоки размышлений"
+  ],
+  [
+   "Toggle tool output",
+   "Переключить вывод инструментов"
+  ],
+  [
+   "Toggle tool output expansion",
+   "Переключить разворот вывода инструментов",
+   "ui",
+   "sub"
+  ],
+  [
+   "Toggle tree label timestamps",
+   "Переключить время меток дерева"
+  ],
+  [
+   "Tokens",
+   "Токены"
+  ],
+  [
+   "Tool output: ",
+   "Вывод инструмента: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Tool output: ${expanded ? \"expanded\" : \"collapsed\"}",
+   "Вывод инструмента: ${expanded ? \"развёрнут\" : \"свёрнут\"}"
+  ],
+  [
+   "Tools:",
+   "Инструменты:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Total lines: ${allLines.length}",
+   "Всего строк: ${allLines.length}"
+  ],
+  [
+   "Total:",
+   "Всего:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Total: ",
+   "Всего: "
+  ],
+  [
+   "Tree filter mode",
+   "Фильтр дерева"
+  ],
+  [
+   "Tree filter: cycle backward",
+   "Фильтр дерева: назад"
+  ],
+  [
+   "Tree filter: cycle forward",
+   "Фильтр дерева: вперёд"
+  ],
+  [
+   "Tree filter: default view",
+   "Фильтр дерева: по умолчанию"
+  ],
+  [
+   "Tree filter: hide tool results",
+   "Фильтр дерева: скрыть результаты инструментов"
+  ],
+  [
+   "Tree filter: labeled entries only",
+   "Фильтр дерева: только с метками"
+  ],
+  [
+   "Tree filter: show all entries",
+   "Фильтр дерева: показать все записи"
+  ],
+  [
+   "Tree filter: user messages only",
+   "Фильтр дерева: только сообщения пользователя"
+  ],
+  [
+   "Trust project-local files for this run",
+   "Доверять локальным файлам проекта в этом запуске",
+   "ui",
+   "sub"
+  ],
+  [
+   "TUI mode",
+   "Режим TUI"
+  ],
+  [
+   "TUI mode: ",
+   "Режим TUI: "
+  ],
+  [
+   "TUI mode: fullscreen (default) or regular",
+   "Режим TUI: fullscreen (по умолчанию) или regular",
+   "ui",
+   "sub"
+  ],
+  [
+   "Type to filter · ${keysHint}",
+   "Фильтр · ${keysHint}"
+  ],
+  [
+   "Type to search · enter/space to change · escape/ctrl+c to cancel",
+   "Поиск · enter/пробел — изменить · escape/ctrl+c — отмена",
+   "ui",
+   "sub"
+  ],
+  [
+   "Type to search:",
+   "Поиск:"
+  ],
+  [
+   "Uncached:",
+   "Без кеша:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Uncached: ",
+   "Без кеша: ",
+   "ui",
+   "sub"
+  ],
+  [
+   "Unfold tree branch or move down",
+   "Развернуть ветку или вниз"
+  ],
+  [
+   "Unknown error",
+   "Неизвестная ошибка"
+  ],
+  [
+   "Unknown error occurred",
+   "Произошла неизвестная ошибка"
+  ],
+  [
+   "Update Available",
+   "Доступно обновление"
+  ],
+  [
+   "Update pi, extensions, or model catalogs",
+   "Обновить pi, расширения или каталоги моделей",
+   "ui",
+   "sub"
+  ],
+  [
+   "Updated ${update.name} to v${update.version}.",
+   "Обновлено ${update.name} до v${update.version}."
+  ],
+  [
+   "Updated to v${latestVersion}. Use ${theme.bold(\"/changelog\")} to view full changelog.",
+   "Обновлено до v${latestVersion}. Полный журнал: ${theme.bold(\"/changelog\")}."
+  ],
+  [
+   "Usage:",
+   "Использование:",
+   "ui",
+   "sub"
+  ],
+  [
+   "Usage: /import <path.jsonl>",
+   "Использование: /import <путь.jsonl>"
+  ],
+  [
+   "Usage: /name <name>",
+   "Использование: /name <имя>"
+  ],
+  [
+   "Use separate themes for light and dark terminal appearance",
+   "Отдельные темы для светлого и тёмного оформления терминала"
+  ],
+  [
+   "Use the current directory's existing session with the ID, creating it otherwise",
+   "Использовать сессию текущего каталога с этим ID или создать её",
+   "ui",
+   "sub"
+  ],
+  [
+   "Use the terminal cursor instead of Pi's drawn cursor",
+   "Использовать курсор терминала вместо нарисованного курсора Pi"
+  ],
+  [
+   "User (${formatBaseDir(metadata.baseDir)})",
+   "Пользователь (${formatBaseDir(metadata.baseDir)})"
+  ],
+  [
+   "User settings",
+   "Настройки пользователя"
+  ],
+  [
+   "User:",
+   "Пользователь:",
+   "ui",
+   "sub"
+  ],
+  [
+   "user: ",
+   "пользователь: "
+  ],
+  [
+   "User: ",
+   "Пользователь: "
+  ],
+  [
+   "Very brief reasoning (~1k tokens)",
+   "Очень короткие (~1k токенов)"
+  ],
+  [
+   "Wait for compaction to finish before reloading.",
+   "Дождитесь окончания сжатия перед перезагрузкой."
+  ],
+  [
+   "Wait for the current response to finish before reloading.",
+   "Дождитесь окончания ответа перед перезагрузкой."
+  ],
+  [
+   "Warn when Anthropic subscription auth may use paid extra usage",
+   "Предупреждать, когда подписка Anthropic может тратить платный лимит"
+  ],
+  [
+   "Warning: ${status.message}",
+   "Предупреждение: ${status.message}"
+  ],
+  [
+   "Welcome to ${APP_NAME}, the minimal coding agent.",
+   "Добро пожаловать в ${APP_NAME} — минималистичный агент для программирования."
+  ],
+  [
+   "What's New",
+   "Что нового"
+  ],
+  [
+   "Where to upload sessions with /share (auto prefers Radius when authenticated, otherwise GitHub Gist)",
+   "Куда выгружать сессии по /share (авто: Radius после входа, иначе GitHub Gist)"
+  ],
+  [
+   "Write files (creates/overwrites)",
+   "Писать файлы (создаёт/перезаписывает)",
+   "ui",
+   "sub"
+  ],
+  [
+   "Yank pop",
+   "Вставить из истории удалённого"
+  ]
+ ]
+}

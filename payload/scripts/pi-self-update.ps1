@@ -1,4 +1,4 @@
-﻿#requires -version 5.1
+#requires -version 5.1
 <#
 .SYNOPSIS
     Обновление pi и сборки Pi Pharnes DaVinci — вызывается командой "pi update".
@@ -191,19 +191,30 @@ if (Test-Path $integrity) {
     }
 }
 
-# --- 2. Русское меню -------------------------------------------------------
+# --- 2. Русский интерфейс --------------------------------------------------
 Write-Host ''
-Write-Host '== 2. Русское меню ==' -ForegroundColor Cyan
+Write-Host '== 2. Русский интерфейс ==' -ForegroundColor Cyan
 $ru = Join-Path $agentDir 'scripts\pi-ru-commands.mjs'
 if (Test-Path $ru) {
     & node $ru
     if ($LASTEXITCODE -eq 0) {
         Write-Ok 'меню по / переведено'
     } else {
-        Write-Warn2 ('русификация не применилась — запустите вручную: node "' + $ru + '"')
+        Write-Warn2 ('русификация меню не применилась — запустите вручную: node "' + $ru + '"')
     }
 } else {
     Write-Warn2 ('не найден ' + $ru)
+}
+$ruUi = Join-Path $agentDir 'scripts\pi-ru-ui.mjs'
+if (Test-Path $ruUi) {
+    & node $ruUi
+    if ($LASTEXITCODE -eq 0) {
+        Write-Ok 'интерфейс переведён, в шапке — версия сборки'
+    } else {
+        Write-Warn2 ('русификация интерфейса не применилась — запустите вручную: node "' + $ruUi + '"')
+    }
+} else {
+    Write-Warn2 ('не найден ' + $ruUi + ' — интерфейс останется английским')
 }
 
 # --- 3. Расширение веб-поиска ----------------------------------------------
@@ -258,6 +269,34 @@ try {
 } catch {
     Write-Warn2 ('не удалось обновить browser-cdp.ts: ' + $_.Exception.Message)
     Write-Note 'оставлен текущий файл'
+}
+
+# --- 3c. Оформление интерфейса (ui-pro) -------------------------------------
+# Расширение-каталог: три файла кладём в extensions\ui-pro.
+Write-Host ''
+Write-Host '== 3c. Оформление интерфейса ==' -ForegroundColor Cyan
+$uiProFiles = @('index.ts', 'lib.mjs', 'package.json')
+$uiProDir = Join-Path $agentDir 'extensions\ui-pro'
+foreach ($name in $uiProFiles) {
+    $tmp = $null
+    $target = Join-Path $uiProDir $name
+    try {
+        $tmp = Join-Path $env:TEMP ('pi-ui-pro-' + [guid]::NewGuid().ToString('N'))
+        if (-not (Save-RepoFile ('payload/extensions/ui-pro/' + $name) $tmp)) { throw 'не удалось скачать файл' }
+        if ((Get-Item $tmp).Length -lt 200) { throw 'файл подозрительно мал' }
+        if ((Test-Path $target) -and ((Get-Sha256 $target) -eq (Get-Sha256 $tmp))) {
+            Write-Ok ($name + ' уже актуален')
+        } else {
+            if (-not (Test-Path $uiProDir)) { New-Item -ItemType Directory -Path $uiProDir -Force | Out-Null }
+            Copy-Item $tmp $target -Force
+            Write-Ok ($name + ' обновлён')
+        }
+    } catch {
+        Write-Warn2 ('не удалось обновить ui-pro/' + $name + ': ' + $_.Exception.Message)
+        Write-Note 'оформление интерфейса осталось прежним'
+    } finally {
+        if ($tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 # --- 4. Управление компьютером ---------------------------------------------

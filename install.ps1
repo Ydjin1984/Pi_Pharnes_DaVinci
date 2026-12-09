@@ -1,4 +1,4 @@
-﻿#requires -version 5.1
+#requires -version 5.1
 <#
 .SYNOPSIS
     Pi Pharnes DaVinci — установка pi с русским меню, веб-поиском, Context7 и управлением компьютером.
@@ -150,20 +150,22 @@ if ($DryRun) {
     else      { Write-Dry 'скопировать payload/extensions/build-info.ts в ~/.pi/agent/extensions/' }
     if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\browser-cdp.ts') + " -> " + (Join-Path $extDir 'browser-cdp.ts')) }
     else      { Write-Dry 'скопировать payload/extensions/browser-cdp.ts в ~/.pi/agent/extensions/' }
+    if ($src) { Write-Dry ("скопировать каталог " + (Join-Path $src 'payload\extensions\ui-pro') + " -> " + (Join-Path $extDir 'ui-pro')) }
+    else      { Write-Dry 'скопировать каталог payload/extensions/ui-pro в ~/.pi/agent/extensions/' }
     if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
         if ($src) { Write-Dry ("скопировать " + (Join-Path $src 'payload\extensions\computer-use.ts') + " -> " + (Join-Path $extDir 'computer-use.ts')) }
         else      { Write-Dry 'скопировать payload/extensions/computer-use.ts в ~/.pi/agent/extensions/' }
     }
     Write-Step 5 'Инструменты сборки'
-    Write-Dry 'скопировать pi-ru-commands.mjs, pi-self-update.ps1, check-integrity.mjs, win-uia.ps1, win-uia-hotkey.ps1 и win-uia-selftest.ps1 в ~/.pi/agent/scripts/'
+    Write-Dry 'скопировать pi-ru-commands.mjs, pi-ru-ui.mjs, ru-ui.json, pi-self-update.ps1, check-integrity.mjs, win-uia.ps1, win-uia-hotkey.ps1 и win-uia-selftest.ps1 в ~/.pi/agent/scripts/'
     if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
         Write-Dry 'скопировать навык computer-use в ~/.pi/agent/skills/computer-use/'
     }
     Write-Step 6 'Конфигурация'
     if ($src) { Write-Dry ("node " + (Join-Path $src 'payload\scripts\pi-configure.mjs') + " --templates " + (Join-Path $src 'payload\config')) }
     else      { Write-Dry 'node payload/scripts/pi-configure.mjs --templates payload/config' }
-    Write-Step 7 'Русское меню'
-    Write-Dry 'node ~/.pi/agent/scripts/pi-ru-commands.mjs'
+    Write-Step 7 'Русский интерфейс'
+    Write-Dry 'node ~/.pi/agent/scripts/pi-ru-commands.mjs && node ~/.pi/agent/scripts/pi-ru-ui.mjs'
     Write-Step 8 'Копирование пути в меню Проводника'
     if ($src) { Write-Dry ("powershell -File " + (Join-Path $src 'payload\extras\copy-path\install-copy-path.ps1')) }
     else      { Write-Dry 'install-copy-path.ps1 из архива GitHub' }
@@ -208,6 +210,37 @@ foreach ($ext in $extensions) {
     }
 }
 
+# Оформление интерфейса: расширение-каталог (три файла рядом).
+# Markdown-блоки кода, полоса контекста и анимация имени модели.
+$uiProSrc = Join-Path $src 'payload\extensions\ui-pro'
+$uiProDst = Join-Path $extDir 'ui-pro'
+$uiProFiles = @('index.ts', 'lib.mjs', 'package.json')
+if (Test-Path $uiProSrc) {
+    $uiProSame = $true
+    foreach ($name in $uiProFiles) {
+        $fromFile = Join-Path $uiProSrc $name
+        $toFile = Join-Path $uiProDst $name
+        if (-not (Test-Path $fromFile)) { $uiProSame = $false; continue }
+        if (-not (Test-Path $toFile) -or ((Get-Sha256 $toFile) -ne (Get-Sha256 $fromFile))) { $uiProSame = $false }
+    }
+    if ($uiProSame -and -not $Force) {
+        Write-Ok 'ui-pro уже установлен (без изменений)'
+    } else {
+        if (Test-Path $uiProDst) {
+            $uiStamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+            Copy-Item $uiProDst ($uiProDst + '.bak-' + $uiStamp) -Recurse -Force
+            Write-Note ('старый каталог: ui-pro.bak-' + $uiStamp)
+        }
+        New-Item -ItemType Directory -Path $uiProDst -Force | Out-Null
+        foreach ($name in $uiProFiles) {
+            Copy-Item (Join-Path $uiProSrc $name) (Join-Path $uiProDst $name) -Force
+        }
+        Write-Ok 'ui-pro установлен (markdown в сообщениях, полоса контекста, анимация имени)'
+    }
+} else {
+    Write-Warn2 'не найден payload\extensions\ui-pro — оформление интерфейса пропущено'
+}
+
 if ($NoComputerUse) { Write-Note 'computer-use: пропущено (-NoComputerUse)' }
 elseif ($env:OS -ne 'Windows_NT') { Write-Note 'computer-use: только Windows — пропущено' }
 
@@ -234,6 +267,8 @@ if (Test-Path $legacyToolsDir) {
 
 foreach ($item in @(
     @{ Name = 'pi-ru-commands.mjs'; Src = 'payload\scripts\pi-ru-commands.mjs' },
+    @{ Name = 'pi-ru-ui.mjs'; Src = 'payload\scripts\pi-ru-ui.mjs' },
+    @{ Name = 'ru-ui.json'; Src = 'payload\scripts\ru-ui.json' },
     @{ Name = 'pi-self-update.ps1'; Src = 'payload\scripts\pi-self-update.ps1' },
     @{ Name = 'check-integrity.mjs'; Src = 'payload\scripts\check-integrity.mjs' },
     @{ Name = 'win-uia.ps1'; Src = 'payload\scripts\win-uia.ps1' },
@@ -302,15 +337,27 @@ if ($NoModels) { $confArgs += '--no-models' }
 & node @confArgs
 if ($LASTEXITCODE -ne 0) { Write-Warn2 'настройка конфигурации завершилась с ошибкой' }
 
-# --- 7. Русское меню -------------------------------------------------------
-Write-Step 7 'Русское меню команд'
+# --- 7. Русский интерфейс --------------------------------------------------
+Write-Step 7 'Русский интерфейс'
 $dstTool = Join-Path $scriptsDir 'pi-ru-commands.mjs'
 & node $dstTool
 if ($LASTEXITCODE -ne 0) {
-    Write-Warn2 'русификация не применилась — меню останется английским'
+    Write-Warn2 'русификация меню не применилась — меню останется английским'
     Write-Note "запустите вручную: node $dstTool"
 } else {
     Write-Ok 'меню по / переведено'
+}
+$dstUi = Join-Path $scriptsDir 'pi-ru-ui.mjs'
+if (Test-Path $dstUi) {
+    & node $dstUi
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn2 'русификация интерфейса не применилась — подписи останутся английскими'
+        Write-Note "запустите вручную: node $dstUi"
+    } else {
+        Write-Ok 'интерфейс переведён, в шапке — версия сборки'
+    }
+} else {
+    Write-Warn2 'не найден pi-ru-ui.mjs — интерфейс останется английским'
 }
 
 # --- 8. Копирование пути в контекстное меню --------------------------------
