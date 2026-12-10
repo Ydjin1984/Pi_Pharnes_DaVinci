@@ -22,6 +22,8 @@ import { Markdown, parseColor, truncateToWidth, visibleWidth, wrapTextWithAnsi }
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { animateName, barLayout, barWidthFor, composeColumn, contextLabel, contextLevel, formatTokens, renderBar } from "./lib.mjs";
+import { ActivityStore } from "./activity.mjs";
+import { PANEL_KEY, makePanelFactory } from "./panel.ts";
 
 const DISABLED = /^(0|off|false|no)$/i.test(String(process.env.PI_UI_PRO || ""));
 const FRAME_MS = 110;
@@ -235,8 +237,10 @@ export default function (pi: ExtensionAPI) {
 
   const state = { busy: false, phase: 0 };
   const readStats = makeStatsReader();
+  const activity = new ActivityStore();
 
   let footer: { tui: any; requestRender: () => void } | null = null;
+  let panelUi: { requestRender: () => void } | null = null;
   let latestCtx: any = null;
   let timer: any = null;
   let autoCompact = true;
@@ -246,6 +250,7 @@ export default function (pi: ExtensionAPI) {
   const repaint = () => {
     try {
       footer?.requestRender();
+      panelUi?.requestRender();
     } catch {
       // интерфейс мог закрыться между кадрами
     }
@@ -431,10 +436,90 @@ export default function (pi: ExtensionAPI) {
     });
   };
 
+  // Закреплённая панель. setWidget с placement "aboveEditor" попадает в
+  // widgetContainerAbove — он в дереве интерфейса pi лежит вне прокручиваемого
+  // documentContainer (там шапка и чат), поэтому панель не уезжает при скролле.
+  const installPanel = (ctx: any) => {
+    if (ctx?.mode !== "tui" || typeof ctx?.ui?.setWidget !== "function") return;
+    const factory = makePanelFactory({
+      getCtx: () => latestCtx ?? ctx,
+      getSnapshot: () => activity.snapshot(),
+      isBusy: () => state.busy,
+    });
+    try {
+      ctx.ui.setWidget(
+        PANEL_KEY,
+        (ui: any, theme: any) => {
+          panelUi = ui;
+          return factory(ui, theme);
+        },
+        { placement: "aboveEditor" },
+      );
+    } catch {
+      // в старых версиях pi виджетов может не быть — панель просто не покажется
+    }
+  };
+
+  const removePanel = (ctx: any) => {
+    panelUi = null;
+    try {
+      if (ctx?.mode === "tui" && typeof ctx?.ui?.setWidget === "function") {
+        ctx.ui.setWidget(PANEL_KEY, undefined);
+      }
+    } catch {
+      // нечего убирать
+    }
+  };
+
+  const statsReport = (_ctx: any) => {
+    const snapshot = activity.snapshot();
+    const lines: string[] = ["ui-pro: статистика сессии"];
+    lines.push("• запусков агента: " + snapshot.agent.runs);
+    lines.push(
+      "• инструментов: " + snapshot.tools.calls +
+        (snapshot.tools.errors ? " (ошибок " + snapshot.tools.errors + ")" : ""),
+    );
+    const byTool = Object.entries(snapshot.tools.byTool)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8);
+    if (byTool.length > 0) {
+      lines.push("• по инструментам: " + byTool.map(([name, count]) => name + " " + count).join(", "));
+    }
+    const servers = Object.entries(snapshot.tools.mcp);
+    if (servers.length > 0) {
+      lines.push(
+        "• MCP: " +
+          servers.map(([name, st]) => name + " " + st.calls + (st.errors ? "/" + st.errors : "")).join(", "),
+      );
+    }
+    if (snapshot.files.files > 0 || snapshot.files.unknown > 0) {
+      lines.push(
+        "• файлы: +" + snapshot.files.added + " −" + snapshot.files.removed +
+          ", файлов " + snapshot.files.files +
+          (snapshot.files.unknown ? ", без построчного учёта: " + snapshot.files.unknown : ""),
+      );
+    } else {
+      lines.push("• файлы: изменений не учтено (или менялись только через bash)");
+    }
+    const last = snapshot.recent.slice(0, 4);
+    if (last.length > 0) {
+      lines.push(
+        "• последние: " +
+          last
+            .map((run) => run.name + (run.isError ? "✗" : "") + (run.durationMs !== undefined ? " " + run.durationMs + "ms" : ""))
+            .join(", "),
+      );
+    }
+    lines.push("• панель: " + (panelUi ? "закреплена над редактором" : "не установлена"));
+    lines.push("Строки по файлам — оценка по аргументам edit/write, не diff по диску.");
+    return lines.join("\n");
+  };
+
   const applyUi = (ctx: any) => {
     if (!markdownRestore) markdownRestore = installMarkdownPreview();
     autoCompact = readAutoCompact();
     installFooter(ctx);
+    installPanel(ctx);
   };
 
   // ---- события ----
@@ -446,12 +531,33 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("agent_start", (_event, ctx) => {
     latestCtx = ctx;
+    activity.agentStart();
     setBusy(true);
   });
 
   pi.on("agent_settled", (_event, ctx) => {
     latestCtx = ctx;
+    activity.agentSettled();
     setBusy(false);
+  });
+
+  // Мониторинг инструментов: только фактические события pi, без подписки на
+  // mcp_servers_change (она означала бы, что расширение отвечает за MCP).
+  pi.on("tool_execution_start", (event: any, ctx: any) => {
+    latestCtx = ctx;
+    activity.toolStart(event);
+    repaint();
+  });
+
+  pi.on("tool_execution_update", (event: any) => {
+    activity.toolUpdate(event);
+    repaint();
+  });
+
+  pi.on("tool_execution_end", (event: any, ctx: any) => {
+    latestCtx = ctx;
+    activity.toolEnd(event);
+    repaint();
   });
 
   pi.on("model_select", (_event, ctx) => {
@@ -464,13 +570,15 @@ export default function (pi: ExtensionAPI) {
     repaint();
   });
 
-  pi.on("session_shutdown", () => {
+  pi.on("session_shutdown", (_event, ctx) => {
     setBusy(false);
     stopTimer();
+    removePanel(ctx);
   });
 
   pi.registerCommand("ui", {
-    description: "\u0418\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441 ui-pro: /ui \u2014 \u0441\u0442\u0430\u0442\u0443\u0441, /ui off \u2014 \u0432\u044b\u043a\u043b\u044e\u0447\u0438\u0442\u044c, /ui on \u2014 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u044c",
+    description:
+      "\u0418\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441 ui-pro: /ui \u2014 \u0441\u0442\u0430\u0442\u0443\u0441, /ui stats \u2014 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0430, /ui off \u2014 \u0432\u044b\u043a\u043b\u044e\u0447\u0438\u0442\u044c, /ui on \u2014 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u044c",
     handler: async (args: string, ctx: any) => {
       const action = String(args || "").trim().toLowerCase();
       if (action === "off" || action === "\u0432\u044b\u043a\u043b") {
@@ -480,6 +588,7 @@ export default function (pi: ExtensionAPI) {
         markdownRestore?.();
         markdownRestore = null;
         if (ctx?.mode === "tui" && typeof ctx.ui.setFooter === "function") ctx.ui.setFooter(undefined);
+        removePanel(ctx);
         latestCtx = ctx;
         ctx.ui.notify("ui-pro \u0432\u044b\u043a\u043b\u044e\u0447\u0435\u043d: \u043e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\u0435 pi \u0432\u0435\u0440\u043d\u0443\u043b\u043e\u0441\u044c \u043a \u0448\u0442\u0430\u0442\u043d\u043e\u043c\u0443", "info");
         return;
@@ -491,13 +600,20 @@ export default function (pi: ExtensionAPI) {
         ctx.ui.notify("ui-pro \u0432\u043a\u043b\u044e\u0447\u0451\u043d", "info");
         return;
       }
+      if (action === "stats" || action === "\u0441\u0442\u0430\u0442" || action === "\u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0430") {
+        latestCtx = ctx;
+        ctx.ui.notify(statsReport(ctx), "info");
+        return;
+      }
       const usage = ctx.getContextUsage?.();
       const percent = usage && typeof usage.percent === "number" ? usage.percent.toFixed(1) + "%" : "?";
       ctx.ui.notify(
         "ui-pro: " + (enabled ? "\u0432\u043a\u043b\u044e\u0447\u0451\u043d" : "\u0432\u044b\u043a\u043b\u044e\u0447\u0435\u043d") + "\n" +
           "\u2022 \u043a\u043e\u0434 \u0432 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u044f\u0445 \u2014 \u0440\u0430\u043c\u043a\u043e\u0439, \u0441\u043f\u0438\u0441\u043a\u0438 \u2014 \u0441 \u00ab\u2022\u00bb\n" +
           "\u2022 \u043a\u043e\u043d\u0442\u0435\u043a\u0441\u0442: " + percent + " \u0438\u0437 " + formatTokens(usage?.contextWindow ?? 0) +
-          "\n\u2022 \u0430\u043d\u0438\u043c\u0430\u0446\u0438\u044f \u0438\u043c\u0435\u043d\u0438: " + (enabled ? "\u0432\u043a\u043b\u044e\u0447\u0435\u043d\u0430" : "\u0432\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u0430"),
+          "\n\u2022 \u0430\u043d\u0438\u043c\u0430\u0446\u0438\u044f \u0438\u043c\u0435\u043d\u0438: " + (enabled ? "\u0432\u043a\u043b\u044e\u0447\u0435\u043d\u0430" : "\u0432\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u0430") +
+          "\n\u2022 \u043f\u0430\u043d\u0435\u043b\u044c \u043d\u0430\u0434 \u0440\u0435\u0434\u0430\u043a\u0442\u043e\u0440\u043e\u043c: " + (panelUi ? "\u0437\u0430\u043a\u0440\u0435\u043f\u043b\u0435\u043d\u0430" : "\u043d\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0430") +
+          "\n\u2022 /ui stats \u2014 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0430 \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u043e\u0432 \u0438 \u0444\u0430\u0439\u043b\u043e\u0432",
         "info",
       );
     },

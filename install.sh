@@ -349,7 +349,7 @@ if [ ! -d "$SRC_UI" ]; then
   warn "не найден $SRC_UI — оформление интерфейса пропущено"
 else
   UI_SAME=1
-  for name in index.ts lib.mjs package.json; do
+  for name in index.ts lib.mjs package.json activity.mjs panel.ts; do
     if [ ! -f "$SRC_UI/$name" ]; then UI_SAME=0; continue; fi
     if [ ! -f "$DST_UI/$name" ] || ! cmp -s "$DST_UI/$name" "$SRC_UI/$name"; then UI_SAME=0; fi
   done
@@ -357,12 +357,21 @@ else
     ok "ui-pro уже установлен (без изменений)"
   else
     if [ -d "$DST_UI" ]; then
+      # Бэкап — ВНЕ extensions/: pi грузит каждый подкаталог extensions как
+      # расширение, и ui-pro.bak-... ломал запуск.
+      BACKUP_ROOT="$AGENT_DIR/backups"
+      mkdir -p "$BACKUP_ROOT"
+      for legacy in "$DST_UI".bak-*; do
+        [ -d "$legacy" ] || continue
+        mv "$legacy" "$BACKUP_ROOT/$(basename "$legacy")"
+        note "убрано из extensions: $(basename "$legacy")"
+      done
       STAMP="$(date +%Y%m%d-%H%M%S)"
-      cp -R "$DST_UI" "$DST_UI.bak-$STAMP"
-      note "старый каталог: ui-pro.bak-$STAMP"
+      mv "$DST_UI" "$BACKUP_ROOT/ui-pro.bak-$STAMP"
+      note "старый каталог убран в backups/ui-pro.bak-$STAMP"
     fi
     mkdir -p "$DST_UI"
-    for name in index.ts lib.mjs package.json; do
+    for name in index.ts lib.mjs package.json activity.mjs panel.ts; do
       cp "$SRC_UI/$name" "$DST_UI/$name"
     done
     ok "ui-pro установлен (markdown в сообщениях, полоса контекста, анимация имени)"

@@ -391,7 +391,7 @@ try {
 # Расширение-каталог: три файла кладём в extensions\ui-pro.
 Write-Host ''
 Write-Host '== 4c. Оформление интерфейса ==' -ForegroundColor Cyan
-$uiProFiles = @('index.ts', 'lib.mjs', 'package.json')
+$uiProFiles = @('index.ts', 'lib.mjs', 'package.json', 'activity.mjs', 'panel.ts')
 $uiProDir = Join-Path $agentDir 'extensions\ui-pro'
 foreach ($name in $uiProFiles) {
     $tmp = $null

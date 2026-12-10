@@ -18,6 +18,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { detectLayout } from "../../payload/scripts/pi-layout.mjs";
+import { ActivityStore, countLines } from "../../payload/extensions/ui-pro/activity.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
@@ -146,6 +147,79 @@ check("barWidthFor: узкий терминал — полосы нет", () => 
 });
 
 // ---------------------------------------------------------------------------
+// Часть 1b: монитор активности (без pi — чистый node)
+// ---------------------------------------------------------------------------
+
+console.log("");
+console.log("ui-pro: монитор активности");
+
+check("activity: параллельные вызовы завершаются по toolCallId", () => {
+  const store = new ActivityStore();
+  store.toolStart({ toolCallId: "a", toolName: "read", args: { path: "/x" } });
+  store.toolStart({ toolCallId: "b", toolName: "bash", args: { command: "ls" } });
+  assert.equal(store.snapshot().running.length, 2);
+
+  store.toolEnd({ toolCallId: "a", toolName: "read", durationMs: 12 });
+  const snapshot = store.snapshot();
+  assert.equal(snapshot.running.length, 1);
+  assert.equal(snapshot.tools.calls, 2);
+  assert.equal(snapshot.recent[0].durationMs, 12);
+  assert.equal(snapshot.recent[0].isError, false);
+});
+
+check("activity: ошибки и MCP считаются раздельно", () => {
+  const store = new ActivityStore();
+  store.toolStart({ toolCallId: "1", toolName: "mcp__context7__query" });
+  store.toolEnd({ toolCallId: "1", toolName: "mcp__context7__query", isError: true });
+  store.toolStart({ toolCallId: "2", toolName: "mcp__context7__query" });
+  store.toolEnd({ toolCallId: "2", toolName: "mcp__context7__query" });
+
+  const snapshot = store.snapshot();
+  assert.equal(snapshot.tools.errors, 1);
+  assert.deepEqual(snapshot.tools.mcp.context7, { calls: 2, errors: 1 });
+});
+
+check("activity: countLines понимает edit, старую схему и write", () => {
+  assert.deepEqual(countLines({ edits: [{ oldText: "a\nb", newText: "a\nb\nc" }] }), { added: 3, removed: 2 });
+  assert.deepEqual(countLines({ oldText: "x", newText: "" }), { removed: 1, added: 0 });
+  assert.deepEqual(countLines({ old_string: "a", new_string: "b\nc" }), { removed: 1, added: 2 });
+  assert.deepEqual(countLines({ content: "a\nb\n" }), { added: 2, removed: 0 });
+  assert.equal(countLines({ command: "ls" }), undefined);
+  assert.equal(countLines(null), undefined);
+});
+
+check("activity: файлы и строки учитываются по edit/write, bash — «н/д»", () => {
+  const store = new ActivityStore();
+  store.toolStart({ toolCallId: "e1", toolName: "edit", args: { path: "/tmp/a" } });
+  store.toolEnd({ toolCallId: "e1", toolName: "edit", args: { path: "/tmp/a", edits: [{ oldText: "a", newText: "a\nb" }] } });
+  store.toolStart({ toolCallId: "e2", toolName: "edit", args: { path: "/tmp/a" } });
+  store.toolEnd({ toolCallId: "e2", toolName: "edit", args: { path: "/tmp/a", edits: [{ oldText: "x\ny", newText: "x" }] } });
+  store.toolStart({ toolCallId: "w1", toolName: "write", args: { path: "/tmp/b" } });
+  store.toolEnd({ toolCallId: "w1", toolName: "write", args: { path: "/tmp/b", content: "1\n2\n3\n" } });
+  store.toolStart({ toolCallId: "b1", toolName: "bash", args: { command: "sed -i s/a/b/ /tmp/c" } });
+  store.toolEnd({ toolCallId: "b1", toolName: "bash", args: { command: "sed -i s/a/b/ /tmp/c" } });
+  // edit без разбираемых аргументов: файл знаем, строки — нет
+  store.toolStart({ toolCallId: "e3", toolName: "edit", args: { path: "/tmp/d" } });
+  store.toolEnd({ toolCallId: "e3", toolName: "edit", args: { path: "/tmp/d" } });
+
+  const files = store.snapshot().files;
+  assert.equal(files.files, 3, "три уникальных файла");
+  assert.equal(files.added, 6, "added: 2 + 1 + 3");
+  assert.equal(files.removed, 3, "removed: 1 + 2 + 0");
+  assert.equal(files.unknown, 1, "edit без аргументов — «н/д»");
+});
+
+check("activity: аргументы инструментов не сохраняются", () => {
+  const store = new ActivityStore();
+  const args = { path: "/tmp/secret.txt", content: "SECRET-LINE-XYZ" };
+  store.toolStart({ toolCallId: "s1", toolName: "write", args });
+  store.toolEnd({ toolCallId: "s1", toolName: "write", args });
+  const dump = JSON.stringify(store.snapshot());
+  assert.ok(!dump.includes("SECRET-LINE-XYZ"), "содержимое файла попало в состояние");
+  assert.ok(!dump.includes("token"), "лишние поля в состоянии");
+});
+
+// ---------------------------------------------------------------------------
 // Часть 2: живой pi
 // ---------------------------------------------------------------------------
 
@@ -215,6 +289,9 @@ if (!piDir) {
     const state = {
       ctx: null,
       footerFactory: null,
+      panelFactory: null,
+      panelPlacement: null,
+      notifies: [],
     };
 
     state.ctx = {
@@ -237,7 +314,14 @@ if (!piDir) {
         setFooter: (factoryFn) => {
           state.footerFactory = factoryFn;
         },
-        notify: () => {},
+        setWidget: (key, content, options) => {
+          if (key !== "davinci-panel") return;
+          state.panelFactory = content;
+          state.panelPlacement = options?.placement ?? null;
+        },
+        notify: (text) => {
+          state.notifies.push(String(text));
+        },
       },
     };
 
@@ -388,6 +472,74 @@ if (!piDir) {
 
     check("команда /ui зарегистрирована", () => {
       assert.ok(commands.has("ui"));
+    });
+
+    // --- закреплённая панель ---
+    const renderPanel = (width) => {
+      assert.equal(typeof state.panelFactory, "function", "панель не установлена");
+      return state.panelFactory({ requestRender: () => {} }, makeTheme()).render(width);
+    };
+
+    check("панель: закреплена над редактором, а не в прокрутке", () => {
+      assert.equal(state.panelPlacement, "aboveEditor", "placement: " + state.panelPlacement);
+    });
+
+    const panel80 = renderPanel(80).map(strip);
+    check("панель: три строки, имя модели, ширина не превышена", () => {
+      assert.equal(panel80.length, 3);
+      assert.ok(panel80[0].includes("Kibborg_Flash_v5.7"), panel80[0]);
+      for (const line of panel80) {
+        assert.ok(tui.visibleWidth(line) <= 80, "шире 80: " + tui.visibleWidth(line));
+      }
+    });
+
+    check("панель: узкий терминал не ломается", () => {
+      const lines = renderPanel(24).map(strip);
+      assert.equal(lines.length, 3);
+      for (const line of lines) {
+        assert.ok(tui.visibleWidth(line) <= 24, "шире 24: " + tui.visibleWidth(line));
+      }
+    });
+
+    // Имитация работы: агент стартовал, пошёл bash, затем правка файла.
+    await emit("agent_start", {});
+    await emit("tool_execution_start", { toolCallId: "p1", toolName: "bash", args: { command: "ls" } });
+    await emit("tool_execution_update", { toolCallId: "p1", partialResult: "..." });
+    const panelBusy = renderPanel(80).map(strip);
+    check("панель: во время работы виден инструмент", () => {
+      assert.ok(panelBusy[1].includes("bash"), panelBusy[1]);
+    });
+
+    await emit("tool_execution_end", { toolCallId: "p1", toolName: "bash", durationMs: 42, args: { command: "ls" } });
+    await emit("tool_execution_start", { toolCallId: "p2", toolName: "write", args: { path: "/tmp/a" } });
+    await emit("tool_execution_end", { toolCallId: "p2", toolName: "write", durationMs: 5, args: { path: "/tmp/a", content: "1\n2\n" } });
+    await emit("agent_settled", {});
+
+    const panelAfter = renderPanel(80).map(strip);
+    check("панель: после правки файла видны строки и счётчик инструментов", () => {
+      assert.ok(panelAfter[2].includes("+2"), panelAfter[2]);
+      assert.ok(panelAfter[1].includes("tools 2"), panelAfter[1]);
+    });
+
+    state.notifies.length = 0;
+    await commands.get("ui").handler("stats", state.ctx);
+    check("/ui stats: статистика инструментов и файлов", () => {
+      const text = state.notifies.join("\n");
+      assert.ok(text.includes("инструментов: 2"), text);
+      assert.ok(text.includes("write"), text);
+      assert.ok(text.includes("файлы: +2"), text);
+    });
+
+    await commands.get("ui").handler("off", state.ctx);
+    check("/ui off: панель и футер сняты", () => {
+      assert.equal(state.panelFactory, undefined);
+      assert.equal(state.footerFactory, undefined);
+    });
+
+    await commands.get("ui").handler("on", state.ctx);
+    check("/ui on: панель вернулась на место", () => {
+      assert.equal(typeof state.panelFactory, "function");
+      assert.equal(state.panelPlacement, "aboveEditor");
     });
   }
 }

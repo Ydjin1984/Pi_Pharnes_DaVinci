@@ -176,7 +176,7 @@ done
 # --- 5. Оформление интерфейса (ui-pro) -------------------------------------
 echo ""
 echo "== 5. Оформление интерфейса =="
-for NAME in index.ts lib.mjs package.json; do
+for NAME in index.ts lib.mjs package.json activity.mjs panel.ts; do
   fetch_to "payload/extensions/ui-pro/$NAME" "$AGENT_DIR/extensions/ui-pro/$NAME" 200
 done
 

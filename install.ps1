@@ -521,7 +521,7 @@ foreach ($ext in $extensions) {
 # Markdown-блоки кода, полоса контекста и анимация имени модели.
 $uiProSrc = Join-Path $src 'payload\extensions\ui-pro'
 $uiProDst = Join-Path $extDir 'ui-pro'
-$uiProFiles = @('index.ts', 'lib.mjs', 'package.json')
+$uiProFiles = @('index.ts', 'lib.mjs', 'package.json', 'activity.mjs', 'panel.ts')
 if (Test-Path $uiProSrc) {
     $uiProSame = $true
     foreach ($name in $uiProFiles) {
@@ -533,10 +533,19 @@ if (Test-Path $uiProSrc) {
     if ($uiProSame -and -not $Force) {
         Write-Ok 'ui-pro уже установлен (без изменений)'
     } else {
+        # Бэкап каталога — ВНЕ extensions/: pi загружает каждый подкаталог
+        # extensions как расширение, и ui-pro.bak-... ломал запуск
+        # («Cannot load extension … Cannot find module ./activity.mjs»).
+        $backupRoot = Join-Path $agentDir 'backups'
+        if (-not (Test-Path $backupRoot)) { New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null }
+        Get-ChildItem $extDir -Directory -Filter 'ui-pro.bak-*' -ErrorAction SilentlyContinue | ForEach-Object {
+            Move-Item -LiteralPath $_.FullName -Destination (Join-Path $backupRoot $_.Name) -Force -ErrorAction SilentlyContinue
+            Write-Note ('убрано из extensions: ' + $_.Name)
+        }
         if (Test-Path $uiProDst) {
             $uiStamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-            Copy-Item $uiProDst ($uiProDst + '.bak-' + $uiStamp) -Recurse -Force
-            Write-Note ('старый каталог: ui-pro.bak-' + $uiStamp)
+            Move-Item -LiteralPath $uiProDst -Destination (Join-Path $backupRoot ('ui-pro.bak-' + $uiStamp)) -Force
+            Write-Note ('старый каталог убран в backups\ui-pro.bak-' + $uiStamp)
         }
         New-Item -ItemType Directory -Path $uiProDst -Force | Out-Null
         foreach ($name in $uiProFiles) {
