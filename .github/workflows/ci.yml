@@ -42,12 +42,12 @@ jobs:
       - name: Тесты браузера (без Chrome — только загрузка модулей)
         run: node --check tests/browser-cdp/run.mjs
 
-      - name: Установщик: dry-run (Windows, Windows PowerShell 5.1)
+      - name: "Установщик: dry-run (Windows, Windows PowerShell 5.1)"
         if: runner.os == 'Windows'
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -DryRun
 
-      - name: Установщик: dry-run (Linux)
+      - name: "Установщик: dry-run (Linux)"
         if: runner.os == 'Linux'
         shell: bash
         run: bash install.sh --dry-run
