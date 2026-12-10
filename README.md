@@ -56,6 +56,10 @@ powershell -ExecutionPolicy Bypass -c "iwr -useb https://raw.githubusercontent.c
 curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.sh | bash
 ```
 
+> Если новая версия сборки вышла только что, GitHub raw может до 5 минут отдавать
+> старый файл установщика. В этом случае добавьте к ссылке любой параметр, например
+> `...install.ps1?t=1` (или `...install.sh?t=1`), — кеш обойдётся.
+
 ### Или через git
 
 ```bash
