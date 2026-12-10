@@ -113,6 +113,7 @@ if (process.argv.includes("--demo")) {
   await emit("tool_execution_start", { toolCallId: "d3", toolName: "mcp__context7__query" });
   await emit("tool_execution_end", { toolCallId: "d3", toolName: "mcp__context7__query", durationMs: 60, isError: true });
   await emit("tool_execution_start", { toolCallId: "d4", toolName: "bash", args: { command: "npm test" } });
+  await emit("tool_execution_end", { toolCallId: "d4", toolName: "bash", durationMs: 42 });
 }
 
 const theme = {
@@ -159,7 +160,7 @@ if (state.footerFactory) {
     underline: (text) => text,
   };
   const markdown = new tui.Markdown(
-    "Проверил сборку:\n\n```bash\nnode payload/scripts/check-version.mjs\n```\n\n- версия 2.8.0\n- панель закреплена\n",
+    "Проверил сборку:\n\n```bash\nnode payload/scripts/check-version.mjs\n```\n\n- версия 2.8.1\n- панель закреплена\n",
     1,
     0,
     mdTheme,

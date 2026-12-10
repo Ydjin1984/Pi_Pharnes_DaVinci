@@ -23,7 +23,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { animateName, barLayout, barWidthFor, composeColumn, contextLabel, contextLevel, formatTokens, renderBar } from "./lib.mjs";
 import { ActivityStore } from "./activity.mjs";
-import { PANEL_KEY, makePanelFactory } from "./panel.ts";
+import { PANEL_KEY, TOOL_RETENTION_MS, makePanelFactory } from "./panel.ts";
 
 const DISABLED = /^(0|off|false|no)$/i.test(String(process.env.PI_UI_PRO || ""));
 const FRAME_MS = 110;
@@ -243,6 +243,7 @@ export default function (pi: ExtensionAPI) {
   let panelUi: { requestRender: () => void } | null = null;
   let latestCtx: any = null;
   let timer: any = null;
+  let retainTimer: any = null;
   let autoCompact = true;
   let markdownRestore: (() => void) | null = null;
   let enabled = true;
@@ -558,6 +559,14 @@ export default function (pi: ExtensionAPI) {
     latestCtx = ctx;
     activity.toolEnd(event);
     repaint();
+    // Имя инструмента держим на экране ещё немного (TOOL_RETENTION_MS):
+    // без этого быстрые вызовы пролетают и их не прочитать.
+    if (retainTimer) clearTimeout(retainTimer);
+    retainTimer = setTimeout(() => {
+      retainTimer = null;
+      repaint();
+    }, TOOL_RETENTION_MS + 100);
+    if (typeof retainTimer?.unref === "function") retainTimer.unref();
   });
 
   pi.on("model_select", (_event, ctx) => {
@@ -573,6 +582,10 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_shutdown", (_event, ctx) => {
     setBusy(false);
     stopTimer();
+    if (retainTimer) {
+      clearTimeout(retainTimer);
+      retainTimer = null;
+    }
     removePanel(ctx);
   });
 

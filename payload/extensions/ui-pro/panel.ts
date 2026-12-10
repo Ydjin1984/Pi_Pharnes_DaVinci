@@ -7,18 +7,26 @@
 // футером, то есть вне прокручиваемой области. Поэтому панель закреплена
 // штатным API, без правки бандла pi и без риска для `pi update`.
 //
-// Панель ничего не «изобретает»: контекст, модель и токены берутся из ctx,
-// активность — из ActivityStore (activity.mjs), цвета — из темы pi.
+// Разделение с футером: полоса контекста и имя модели живут в футере (одно
+// место, без дубля), а здесь — то, чего в футере нет:
+//   1) история инструментов (последние вызовы с ✓/✗) — их не было видно,
+//      потому что имена пролетали быстрее, чем их успеваешь прочитать;
+//   2) текущий вызов с таймером (или только что завершённый — держим его
+//      TOOL_RETENTION_MS, чтобы имя не исчезало мгновенно);
+//   3) правки файлов и время прогона агента.
 
-import { visibleWidth, truncateToWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
-import { barLayout, composeColumn, contextLabel, contextLevel } from "./lib.mjs";
+import { composeColumn } from "./lib.mjs";
 import type { ActivitySnapshot, ToolRun } from "./activity.mjs";
 
 export const PANEL_KEY = "davinci-panel";
 
-const BAR_MIN = 14;
-const BAR_MAX = 34;
+/** Сколько держим имя завершённого инструмента, чтобы его успели прочитать. */
+export const TOOL_RETENTION_MS = 1500;
+
+/** Сколько последних вызовов показываем в истории. */
+const HISTORY_LIMIT = 5;
 const SPACING = 2;
 
 export interface PanelDeps {
@@ -52,57 +60,56 @@ function duration(ms: number): string {
   return minutes > 0 ? minutes + ":" + String(seconds).padStart(2, "0") : total + "s";
 }
 
-function contextText(ctx: any, theme: any, width: number): string {
-  let percent: number | null = null;
-  let contextWindow = 0;
-  try {
-    const usage = ctx?.getContextUsage?.();
-    if (usage && typeof usage.percent === "number") percent = usage.percent;
-    contextWindow = Number(usage?.contextWindow) || Number(ctx?.model?.contextWindow) || 0;
-  } catch {
-    // контекст ещё не посчитан — покажем «?»
-  }
-
-  const label = contextLabel(percent, contextWindow);
-  const barWidth = Math.min(BAR_MAX, Math.max(BAR_MIN, Math.floor(width / 3)));
-  if (width < 46) return paint(theme, "dim", label);
-
-  const layout = barLayout({ percent, width: barWidth, label });
-  const level = contextLevel(percent);
-  const fillColor = level === "danger" ? "error" : level === "warn" ? "warning" : "success";
-  let text = "";
-  for (const cell of layout.cells) {
-    if (cell.kind === "fill") text += paint(theme, fillColor, cell.ch);
-    else if (cell.kind === "empty") text += paint(theme, "borderMuted", cell.ch);
-    else text += strong(theme, cell.ch);
-  }
-  return text;
+/** Короткое имя инструмента: mcp__context7__query → context7/query. */
+function displayName(name: string): string {
+  if (!name.startsWith("mcp__")) return name;
+  const rest = name.slice("mcp__".length);
+  const cut = rest.indexOf("__");
+  return cut > 0 ? rest.slice(0, cut) + "/" + rest.slice(cut + 2) : rest;
 }
 
-function modelText(ctx: any, theme: any): string {
-  let name = "no-model";
-  try {
-    name = ctx?.model?.id || "no-model";
-    const thinking = String(ctx?.thinkingLevel ?? "off");
-    if (ctx?.model?.reasoning && thinking && thinking !== "off") name += " • " + thinking;
-  } catch {
-    // модель ещё не выбрана
-  }
-  return paint(theme, "accent", "◆ ") + strong(theme, name);
+/** «✓» или «✗» для одного вызова. */
+function mark(run: ToolRun, theme: any): string {
+  return run.isError ? paint(theme, "error", "✗") : paint(theme, "success", "✓");
 }
 
+/**
+ * Строка 1: история последних инструментов. Это ответ на «имена пролетают»:
+ * даже быстрый вызов остаётся в списке, а не исчезает через кадр.
+ * Порядок — от старых к новым, свежий справа.
+ */
+function historyText(snapshot: ActivitySnapshot, theme: any): string {
+  const recent = snapshot.recent.slice(0, HISTORY_LIMIT).reverse();
+  if (recent.length === 0) {
+    return paint(theme, "dim", "история: ") + paint(theme, "dim", "—");
+  }
+  const parts = recent.map((run) => strong(theme, displayName(run.name)) + " " + mark(run, theme));
+  return paint(theme, "dim", "история: ") + parts.join(paint(theme, "dim", " · "));
+}
+
+/** Строка 2: текущий вызов с таймером либо только что завершённый. */
 function runningText(snapshot: ActivitySnapshot, busy: boolean, now: number, theme: any): string {
   const running = snapshot.running;
   if (running.length > 0) {
     const first: ToolRun = running[0];
     const elapsed = duration(now - first.startedAt);
     const more = running.length > 1 ? " +" + (running.length - 1) : "";
-    return paint(theme, "warning", "⚙ ") + first.name + paint(theme, "dim", " " + elapsed + more);
+    return paint(theme, "warning", "⚙ ") + strong(theme, displayName(first.name)) + paint(theme, "dim", " " + elapsed + more);
   }
+
+  // Инструмент уже закончился, но имя держим ещё немного: иначе быстрые вызовы
+  // пролетают и их не успеть прочитать.
+  const last = snapshot.recent[0];
+  if (last && last.endedAt && now - last.endedAt < TOOL_RETENTION_MS) {
+    const took = last.durationMs !== undefined ? last.durationMs + "ms" : duration(now - (last.startedAt || now));
+    return mark(last, theme) + " " + strong(theme, displayName(last.name)) + paint(theme, "dim", " " + took);
+  }
+
   if (busy) return paint(theme, "warning", "⚙ ") + paint(theme, "dim", "думает…");
   return paint(theme, "success", "✓ ") + paint(theme, "dim", "готов");
 }
 
+/** Правая часть строки 2: счётчики вызовов, ошибок и MCP. */
 function toolsText(snapshot: ActivitySnapshot, theme: any): string {
   const tools = snapshot.tools;
   const parts: string[] = [];
@@ -135,8 +142,7 @@ function sessionText(snapshot: ActivitySnapshot, theme: any, now: number): strin
   const agent = snapshot.agent;
   if (agent.runs === 0 || !agent.startedAt) return "";
   const end = agent.settledAt || now;
-  const text = "run " + agent.runs + " · " + duration(Math.max(0, end - agent.startedAt));
-  return paint(theme, "dim", text);
+  return paint(theme, "dim", "run " + agent.runs + " · " + duration(Math.max(0, end - agent.startedAt)));
 }
 
 /**
@@ -145,13 +151,10 @@ function sessionText(snapshot: ActivitySnapshot, theme: any, now: number): strin
  */
 export function panelLines(deps: PanelDeps, theme: any, width: number): string[] {
   const now = (deps.now ?? Date.now)();
-  const ctx = deps.getCtx();
   const snapshot = deps.getSnapshot();
   const busy = deps.isBusy();
 
-  const left1 = modelText(ctx, theme);
-  const right1 = contextText(ctx, theme, width);
-  const line1 = composeColumn(left1, right1, width, visibleWidth, truncateToWidth, SPACING);
+  const line1 = truncateToWidth(historyText(snapshot, theme), width);
 
   const left2 = runningText(snapshot, busy, now, theme);
   const right2 = toolsText(snapshot, theme);

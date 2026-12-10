@@ -368,17 +368,13 @@ if (!piDir) {
       }
     });
 
-    check("строка состояния: полоса контекста с числом по центру", () => {
+    check("футер: полоса контекста и имя модели — единственный комплект", () => {
       const line = plainLines[1];
       assert.ok(line.includes("█"), "нет заполненной части полосы");
       assert.ok(line.includes("░"), "нет пустой части полосы");
       assert.ok(line.includes("17.2% / 262k"), "нет подписи контекста внутри полосы");
+      assert.ok(line.trimEnd().endsWith("Kibborg_Flash_v5.7"), "имя модели не справа: …" + line.slice(-30));
       assert.ok(line.includes("CH99.1%") || line.includes("CH"), "нет статистики кэша");
-    });
-
-    check("строка состояния: имя модели прижато вправо", () => {
-      const line = plainLines[1].trimEnd();
-      assert.ok(line.endsWith("Kibborg_Flash_v5.7"), "имя модели не справа: …" + line.slice(-30));
     });
 
     check("строка состояния: узкий терминал не ломается", () => {
@@ -450,7 +446,12 @@ if (!piDir) {
       assert.ok(lines.some((line) => line.includes("│")), "нет рамки");
     });
 
-    // --- анимация имени ---
+    // --- анимация имени (в футере) и задержка имени инструмента (в панели) ---
+    const renderPanel = (width) => {
+      assert.equal(typeof state.panelFactory, "function", "панель не установлена");
+      return state.panelFactory({ requestRender: () => {} }, makeTheme()).render(width);
+    };
+
     const idle = strip(renderFooter(134).lines[1]);
     await emit("agent_start", {});
     const busy1 = renderFooter(134).lines[1];
@@ -458,14 +459,14 @@ if (!piDir) {
     const busy2 = renderFooter(134).lines[1];
     await emit("agent_settled", {});
 
-    check("анимация: пока модель работает, имя переливается цветами", () => {
+    check("футер: пока модель работает, имя переливается цветами", () => {
       assert.ok(strip(busy1).includes("Kibborg_Flash_v5.7"), "имя пропало");
       const colors = new Set(busy1.match(/\u001b\[38;2;\d+;\d+;\d+m/g) ?? []);
       assert.ok(colors.size >= 2, "цветов меньше двух: " + colors.size);
       assert.notEqual(busy1, busy2, "цвет не сдвигается между кадрами");
     });
 
-    check("анимация: когда модель свободна, имя спокойное", () => {
+    check("футер: в покое имя спокойное", () => {
       assert.ok(idle.includes("Kibborg_Flash_v5.7"));
       assert.ok(!idle.includes("\u001b[38;2;"), "в покое остались цвета волны");
     });
@@ -475,19 +476,15 @@ if (!piDir) {
     });
 
     // --- закреплённая панель ---
-    const renderPanel = (width) => {
-      assert.equal(typeof state.panelFactory, "function", "панель не установлена");
-      return state.panelFactory({ requestRender: () => {} }, makeTheme()).render(width);
-    };
-
     check("панель: закреплена над редактором, а не в прокрутке", () => {
       assert.equal(state.panelPlacement, "aboveEditor", "placement: " + state.panelPlacement);
     });
 
     const panel80 = renderPanel(80).map(strip);
-    check("панель: три строки, имя модели, ширина не превышена", () => {
+    check("панель: три строки, первая — история, ширина не превышена", () => {
       assert.equal(panel80.length, 3);
-      assert.ok(panel80[0].includes("Kibborg_Flash_v5.7"), panel80[0]);
+      assert.ok(panel80[0].includes("история:"), panel80[0]);
+      assert.ok(!panel80[0].includes("█"), "в панели осталась вторая полоса контекста");
       for (const line of panel80) {
         assert.ok(tui.visibleWidth(line) <= 80, "шире 80: " + tui.visibleWidth(line));
       }
@@ -540,6 +537,32 @@ if (!piDir) {
     check("/ui on: панель вернулась на место", () => {
       assert.equal(typeof state.panelFactory, "function");
       assert.equal(state.panelPlacement, "aboveEditor");
+    });
+
+    // --- задержка имени инструмента ---
+    const panelModule = await jiti.import(path.join(EXT_DIR, "panel.ts"));
+    const baseNow = Date.now();
+    const fixedSnapshot = {
+      running: [],
+      recent: [{ id: "r1", name: "edit", startedAt: baseNow - 300, endedAt: baseNow - 100, durationMs: 200, isError: false, updates: 0 }],
+      tools: { calls: 1, errors: 0, byTool: { edit: 1 }, mcp: {} },
+      files: { files: 1, added: 2, removed: 0, unknown: 0 },
+      agent: { runs: 1, startedAt: baseNow - 1000 },
+    };
+    const linesAt = (now, busy) =>
+      panelModule
+        .panelLines(
+          { getCtx: () => state.ctx, getSnapshot: () => fixedSnapshot, isBusy: () => busy, now: () => now },
+          makeTheme(),
+          80,
+        )
+        .map(strip);
+
+    check("панель: имя инструмента держится после завершения", () => {
+      assert.ok(linesAt(baseNow, true)[1].includes("edit"), "имя инструмента не показано сразу после конца");
+      assert.ok(linesAt(baseNow + 5000, true)[1].includes("думает"), "через 5 с имя всё ещё висит");
+      assert.ok(linesAt(baseNow + 5000, false)[1].includes("готов"), "в покое нет «готов»");
+      assert.ok(linesAt(baseNow, false)[1].includes("edit"), "в покое имя пропало сразу");
     });
   }
 }
