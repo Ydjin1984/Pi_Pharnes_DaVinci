@@ -265,13 +265,29 @@ Write-Host '  pi + веб-поиск + Context7 + управление комп�
 # --- 1. Node.js -----------------------------------------------------------
 Write-Step 1 'Проверка Node.js'
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    throw 'Node.js не найден. Установите Node.js 22.19+ с https://nodejs.org и запустите установку снова.'
+    Write-Warn2 'Node.js не найден — pi без него не работает.'
+    Write-Note 'Поставьте Node.js 22 (LTS): winget install OpenJS.NodeJS.LTS'
+    Write-Note 'или скачайте с https://nodejs.org и запустите установщик снова.'
+    exit 1
 }
 $nodeVersion = (& node --version).Trim()
+$nodeParts = $nodeVersion.TrimStart('v').Split('.')
 $nodeMajor = 0
-try { $nodeMajor = [int]($nodeVersion.TrimStart('v').Split('.')[0]) } catch { }
-if ($nodeMajor -lt 22) {
-    Write-Warn2 "Node.js $nodeVersion старше 22 — pi может не запуститься"
+$nodeMinor = 0
+[void][int]::TryParse($nodeParts[0], [ref]$nodeMajor)
+if ($nodeParts.Count -gt 1) { [void][int]::TryParse($nodeParts[1], [ref]$nodeMinor) }
+if ($nodeMajor -lt 22 -or ($nodeMajor -eq 22 -and $nodeMinor -lt 19)) {
+    Write-Warn2 "Node.js $nodeVersion старее 22.19 — на нём pi 1.9 не работает."
+    Write-Note 'Останавливаюсь: иначе получится старый pi, который наша сборка не переводит.'
+    if ($SkipPi) {
+        Write-Note 'продолжаю без установки pi, потому что указан -SkipPi'
+    } else {
+        Write-Note 'Обновите Node и запустите установщик снова:'
+        Write-Note '  winget install OpenJS.NodeJS.LTS'
+        Write-Note 'или скачайте 22 LTS с https://nodejs.org'
+        Write-Host ''
+        exit 1
+    }
 } else {
     Write-Ok "Node.js $nodeVersion"
 }

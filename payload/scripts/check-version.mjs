@@ -114,6 +114,48 @@ if (changelog === null) {
   problems.push('в CHANGELOG.md нет раздела «## ' + version + '»');
 }
 
+// --- 4. BOM в PowerShell-файлах ---------------------------------------------
+// Windows PowerShell 5.1 читает .ps1 без BOM в системной кодировке: кириллица
+// превращается в мусор, а часть последовательностей — в «умные кавычки», из-за
+// которых скрипт вообще не разбирается (Unexpected token). Поэтому все наши
+// .ps1 обязаны начинаться с UTF-8 BOM.
+
+function ps1Files(dir) {
+  const out = [];
+  const walk = (d) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.toLowerCase().endsWith('.ps1')) out.push(p);
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+const scripts = [path.join(ROOT, 'install.ps1'), ...ps1Files(path.join(ROOT, 'payload'))];
+for (const file of scripts) {
+  let buf;
+  try {
+    buf = fs.readFileSync(file);
+  } catch {
+    continue;
+  }
+  const hasBom = buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
+  if (!hasBom) {
+    problems.push(
+      'нет UTF-8 BOM: ' + path.relative(ROOT, file) +
+        ' — Windows PowerShell 5.1 прочитает файл в системной кодировке и сломает кириллицу',
+    );
+  }
+}
+
 // --- Итог -------------------------------------------------------------------
 
 for (const note of notes) console.log('   !  ' + note);

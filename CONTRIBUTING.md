@@ -36,7 +36,9 @@
    - Что исправлено.
    ```
 
-4. Проверить: `node payload/scripts/check-version.mjs`.
+4. Проверить: `node payload/scripts/check-version.mjs` — он же следит за тем, чтобы
+   все `.ps1` были в UTF-8 **с BOM** (без BOM Windows PowerShell 5.1 читает файл в
+   системной кодировке и ломает кириллицу — установка из README перестаёт работать).
 5. Проверить сборку: `powershell -File payload/scripts/win-uia-selftest.ps1`
    (для управления компьютером — 16 проверок).
 6. Для браузерных инструментов: `node tests/browser-cdp/run.mjs` — 21 сценарий

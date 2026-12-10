@@ -213,8 +213,9 @@ function main() {
   } catch (e) {
     console.error("   !   " + e.message);
     if (layout) {
-      console.error("       Версия pi: " + layout.version + " — похоже, в ней изменился бандл меню.");
-      console.error("       Перевод не применён; проверьте обновление сборки.");
+      console.error("       Активный pi: " + layout.version + " (" + layout.kind + ")");
+      console.error("       Нужен pi 1.9+ на Node 22.19+ — в старых сборках (0.7x) нет dist/bundle/chunks,");
+      console.error("       поэтому переводить нечего. Обновите Node и установите официальный pi.");
     }
     process.exit(3);
   }

@@ -58,6 +58,8 @@ if (!pkgDir) {
 const chunks = path.join(pkgDir, "dist", "bundle", "chunks");
 if (!fs.existsSync(chunks)) {
   console.error("   !   пакет pi не найден: " + pkgDir + " (нет dist/bundle/chunks)");
+  console.error("       Похоже, установлен старый pi (0.7x) или нестандартная сборка.");
+  console.error("       Нужен pi 1.9+ на Node 22.19+: обновите Node и поставьте официальный pi.");
   process.exit(2);
 }
 

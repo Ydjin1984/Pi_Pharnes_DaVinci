@@ -65,6 +65,15 @@ npm_pi_version() {
     "$root/@earendil-works/pi-coding-agent/package.json" 2>/dev/null || true
 }
 
+# Каталог глобального npm-пакета pi (пусто, если его нет).
+npm_pi_dir() {
+  local root
+  root="$(npm root -g 2>/dev/null || true)"
+  [ -n "$root" ] || return 0
+  [ -d "$root/@earendil-works/pi-coding-agent" ] || return 0
+  printf '%s' "$root/@earendil-works/pi-coding-agent"
+}
+
 # Официальный установщик pi. Запускаем без управляющего терминала, чтобы он не
 # задавал вопросов и — главное — не запускал pi в конце: иначе наша установка
 # оказалась бы внутри интерактивной сессии pi. В отдельной сессии (setsid)
@@ -116,8 +125,18 @@ NODE_VERSION="$(node --version)"
 NODE_MAJOR="${NODE_VERSION#v}"; NODE_MAJOR="${NODE_MAJOR%%.*}"
 NODE_MINOR="${NODE_VERSION#v}"; NODE_MINOR="${NODE_MINOR#*.}"; NODE_MINOR="${NODE_MINOR%%.*}"
 if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 19 ]; }; then
-  warn "Node.js $NODE_VERSION старее 22.19 — pi может не запуститься"
-  note "Обновите: nvm install 22 --reinstall-packages-from=current"
+  warn "Node.js $NODE_VERSION старее 22.19 — на нём pi 1.9 не работает."
+  note "Останавливаюсь: иначе получится старый pi, который наша сборка не переводит."
+  note "Обновите Node (глобальные пакеты перенесутся):"
+  note '  nvm install 22 --reinstall-packages-from="$(nvm current)" && nvm use 22 && nvm alias default 22'
+  note "или системно:"
+  note '  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs'
+  note "и запустите установщик снова."
+  if [ "$SKIP_PI" -eq 1 ]; then
+    note "продолжаю без установки pi, потому что указан --skip-pi"
+  else
+    exit 1
+  fi
 else
   ok "Node.js $NODE_VERSION"
 fi
@@ -149,6 +168,14 @@ else
     warn "ставлю npm-пакет как резервный вариант"
     npm install -g "@earendil-works/pi-coding-agent"
     ok "pi установлен через npm"
+    # npm на старом Node ставит древнюю версию pi — у неё другая раскладка,
+    # и наша надстройка к ней не применится. Честно предупреждаем сразу.
+    NPM_PI_DIR="$(npm_pi_dir)"
+    if [ -n "$NPM_PI_DIR" ] && [ ! -d "$NPM_PI_DIR/dist/bundle/chunks" ]; then
+      warn "установилась старая версия pi ($(npm_pi_version)): в ней нет dist/bundle/chunks."
+      note "Это след старого Node.js. Обновите Node до 22.19+ и повторите установку:"
+      note "  nvm install 22 && nvm use 22 && nvm alias default 22"
+    fi
   }
 fi
 
@@ -201,7 +228,7 @@ if [ "$DRYRUN" -eq 1 ]; then
   if [ -n "$SRC" ]; then dry "скопировать $SRC/payload/extensions/browser-cdp.ts -> $EXT_DIR/browser-cdp.ts"; else dry "скопировать payload/extensions/browser-cdp.ts в $EXT_DIR"; fi
   if [ -n "$SRC" ]; then dry "скопировать каталог $SRC/payload/extensions/ui-pro -> $EXT_DIR/ui-pro"; else dry "скопировать каталог payload/extensions/ui-pro в $EXT_DIR"; fi
   step 5 "Инструменты сборки";     dry "скопировать pi-layout.mjs, pi-ru-commands.mjs, pi-ru-ui.mjs, ru-ui.json, pi-overlay-sync.mjs, pi-self-update.sh, check-integrity.mjs и skills-lazy.mjs в $SCRIPTS_DIR (со старых tools/ — перенести)"
-  step 6 "Конфигурация";           dry "node $SRC/payload/scripts/pi-configure.mjs --templates $SRC/payload/config"
+  step 6 "Конфигурация";           dry "node payload/scripts/pi-configure.mjs --templates payload/config (из скачанного архива)"
   step 7 "Русский интерфейс и надстройка"; dry "node $SCRIPTS_DIR/pi-overlay-sync.mjs --force (меню и интерфейс поверх активного pi)"
   echo ""; echo "  Режим --dry-run: ничего не изменено."
   exit 0
@@ -362,10 +389,17 @@ fi
 # --- 9. Проверка -----------------------------------------------------------
 step 9 "Проверка"
 MANAGED_VERSION="$(managed_pi_version)"
+NPM_VERSION="$(npm_pi_version)"
 if [ -n "$MANAGED_VERSION" ]; then
   ok "официальный pi $MANAGED_VERSION — управляемая установка"
+elif [ -n "$NPM_VERSION" ]; then
+  ok "официальный pi $NPM_VERSION — глобальный npm-пакет"
+  if [ ! -d "$(npm_pi_dir)/dist/bundle/chunks" ]; then
+    warn "у этого pi другая раскладка — надстройка (перевод) к нему не применится."
+    note "Нужен pi 1.9+ на Node 22.19+. Обновите Node и запустите установщик снова."
+  fi
 elif command -v pi >/dev/null 2>&1; then
-  ok "официальный pi $(pi --version 2>/dev/null || echo 'версия неизвестна') — npm-пакет"
+  ok "pi найден в PATH — версия не определена"
 else
   warn "pi не найден в PATH — откройте новый терминал"
 fi

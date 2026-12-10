@@ -136,6 +136,10 @@ const uiFailed = uiRun !== null && uiRun.status !== 0;
 if (run.status !== 0) {
   console.error("   !   перевод не применился к pi " + layout.version + " (код " + run.status + ")");
   if (!QUIET) console.error(output.trim());
+  if (run.status === 3) {
+    console.error("       У этого pi нет dist/bundle/chunks — это старая версия (0.7x).");
+    console.error("       Нужен pi 1.9+ на Node 22.19+: обновите Node и запустите установщик снова.");
+  }
   writeState({
     piVersion: layout.version,
     overlay: OVERLAY_TAG,

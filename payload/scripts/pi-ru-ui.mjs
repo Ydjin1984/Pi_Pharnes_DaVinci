@@ -282,5 +282,7 @@ try {
   main();
 } catch (e) {
   console.error("Ошибка: " + (e && e.message ? e.message : e));
+  console.error("Подсказка: нужен pi 1.9+ на Node 22.19+. В старых сборках (0.7x) нет");
+  console.error("dist/bundle/chunks — переводить нечего. Обновите Node и официальный pi.");
   process.exitCode = 1;
 }
