@@ -55,13 +55,45 @@ managed_pi_version() {
   done
 }
 
+# Версия pi из глобального npm-пакета (пусто, если его нет).
+npm_pi_version() {
+  local root
+  root="$(npm root -g 2>/dev/null || true)"
+  [ -n "$root" ] || return 0
+  [ -f "$root/@earendil-works/pi-coding-agent/package.json" ] || return 0
+  node -e 'console.log(require(process.argv[1]).version)' \
+    "$root/@earendil-works/pi-coding-agent/package.json" 2>/dev/null || true
+}
+
+# Официальный установщик pi. Запускаем без управляющего терминала, чтобы он не
+# задавал вопросов и — главное — не запускал pi в конце: иначе наша установка
+# оказалась бы внутри интерактивной сессии pi. В отдельной сессии (setsid)
+# установщик берёт действие по умолчанию: install / migrate / reinstall.
 run_official_pi_installer() {
-  note "запускаю официальный установщик pi.dev (он сам выберет: установка/миграция/обновление)"
-  if curl -fsSL https://pi.dev/install.sh | sh; then
+  local code=0
+  if [ -n "$(npm_pi_version)" ]; then
+    note "найден npm-пакет pi — попрошу официальный установщик перевести его на управляемую установку"
+    export PI_LEGACY_NPM_MIGRATION=1
+  fi
+  note "запускаю официальный установщик pi.dev (без вопросов: установка/миграция/обновление)"
+
+  if command -v setsid >/dev/null 2>&1 && setsid -w true >/dev/null 2>&1; then
+    setsid -w sh -c 'curl -fsSL https://pi.dev/install.sh | sh' || code=$?
+  elif command -v setsid >/dev/null 2>&1; then
+    setsid sh -c 'curl -fsSL https://pi.dev/install.sh | sh' || code=$?
+  else
+    # setsid есть не везде (macOS). Тогда официальный установщик может задать
+    # вопрос — по умолчанию достаточно нажать Enter.
+    note "setsid не найден — официальный установщик может задать вопросы; по умолчанию жмите Enter"
+    sh -c 'curl -fsSL https://pi.dev/install.sh | sh' </dev/null || code=$?
+  fi
+
+  unset PI_LEGACY_NPM_MIGRATION
+  if [ "$code" -eq 0 ]; then
     ok "официальный установщик отработал"
     return 0
   fi
-  warn "официальный установщик не отработал"
+  warn "официальный установщик не отработал (код $code)"
   return 1
 }
 
@@ -72,13 +104,20 @@ echo "  pi + веб-поиск + Context7 + русское меню"
 # --- 1. Node.js -----------------------------------------------------------
 step 1 "Проверка Node.js"
 if ! command -v node >/dev/null 2>&1; then
-  warn "Node.js не найден. Установите Node.js 22.19+ с https://nodejs.org"
+  warn "Node.js не найден — pi без него не работает."
+  note "Поставьте Node.js 22 (LTS). Через nvm:"
+  note '  curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash'
+  note '  exec $SHELL -l && nvm install 22'
+  note "Или из NodeSource (Debian/Ubuntu):"
+  note '  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs'
   exit 1
 fi
 NODE_VERSION="$(node --version)"
 NODE_MAJOR="${NODE_VERSION#v}"; NODE_MAJOR="${NODE_MAJOR%%.*}"
-if [ "$NODE_MAJOR" -lt 22 ]; then
-  warn "Node.js $NODE_VERSION старше 22 — pi может не запуститься"
+NODE_MINOR="${NODE_VERSION#v}"; NODE_MINOR="${NODE_MINOR#*.}"; NODE_MINOR="${NODE_MINOR%%.*}"
+if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 19 ]; }; then
+  warn "Node.js $NODE_VERSION старее 22.19 — pi может не запуститься"
+  note "Обновите: nvm install 22 --reinstall-packages-from=current"
 else
   ok "Node.js $NODE_VERSION"
 fi
@@ -113,6 +152,28 @@ else
   }
 fi
 
+# Команда pi живёт в ~/.pi/agent/bin; в текущей сессии этого каталога в PATH
+# может ещё не быть — добавляем, иначе следующие шаги не увидят pi.
+PI_BIN_DIR="$AGENT_DIR/bin"
+if [ -d "$PI_BIN_DIR" ]; then
+  case ":$PATH:" in
+    *":$PI_BIN_DIR:"*) ;;
+    *) export PATH="$PI_BIN_DIR:$PATH" ;;
+  esac
+fi
+
+# Лишняя npm-копия рядом с управляемой установкой — источник путаницы:
+# запускается не она, а перевод раньше уходил именно в неё.
+if [ -n "$(managed_pi_version)" ] && [ -n "$(npm_pi_version)" ]; then
+  note "убираю лишнюю npm-копию pi (она затенена управляемой установкой)"
+  npm uninstall -g @earendil-works/pi-coding-agent >/dev/null 2>&1 || true
+  if [ -z "$(npm_pi_version)" ]; then
+    ok "npm-копия удалена"
+  else
+    warn "npm-копия осталась: удалите вручную (npm uninstall -g @earendil-works/pi-coding-agent)"
+  fi
+fi
+
 # --- 3. Исходники ---------------------------------------------------------
 step 3 "Исходники"
 SRC=""
@@ -121,17 +182,15 @@ if [ -d "$HERE/payload" ]; then
   SRC="$HERE"
   ok "локальные файлы: $SRC"
 elif [ "$DRYRUN" -eq 1 ]; then
-  dry "скачать https://github.com/$REPO/archive/refs/heads/$BRANCH.zip"
+  dry "скачать https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz"
 else
   TMPDIR_SRC="$(mktemp -d)"
   note "скачиваю архив с GitHub..."
-  if ! curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.zip" -o "$TMPDIR_SRC/src.zip"; then
+  # tar.gz, а не zip: tar есть везде, unzip — нет.
+  if ! curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" -o "$TMPDIR_SRC/src.tar.gz"; then
     warn "не удалось скачать архив"; exit 1
   fi
-  if ! command -v unzip >/dev/null 2>&1; then
-    warn "нужен unzip (apt install unzip / brew install unzip)"; exit 1
-  fi
-  unzip -q "$TMPDIR_SRC/src.zip" -d "$TMPDIR_SRC"
+  tar -xzf "$TMPDIR_SRC/src.tar.gz" -C "$TMPDIR_SRC"
   SRC="$(find "$TMPDIR_SRC" -maxdepth 1 -type d -name 'Pi_Pharnes_DaVinci-*' | head -n1)"
   ok "архив распакован"
 fi
@@ -309,6 +368,11 @@ elif command -v pi >/dev/null 2>&1; then
   ok "официальный pi $(pi --version 2>/dev/null || echo 'версия неизвестна') — npm-пакет"
 else
   warn "pi не найден в PATH — откройте новый терминал"
+fi
+if ! command -v pi >/dev/null 2>&1 && [ -x "$AGENT_DIR/bin/pi" ]; then
+  note "команда pi лежит в $AGENT_DIR/bin — добавьте в профиль (~/.bashrc или ~/.zshrc):"
+  note '  export PATH="$HOME/.pi/agent/bin:$PATH"'
+  note "и выполните: source ~/.bashrc"
 fi
 
 echo ""

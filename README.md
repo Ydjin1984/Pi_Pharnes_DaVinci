@@ -60,6 +60,15 @@ curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/i
 > старый файл установщика. В этом случае добавьте к ссылке любой параметр, например
 > `...install.ps1?t=1` (или `...install.sh?t=1`), — кеш обойдётся.
 
+На Linux и macOS установщик сам поставит официальный pi, если его ещё нет: вопросов
+он не задаёт, а в конце не запускает pi. Каталог `~/.pi/agent/bin` добавляется в `PATH`
+текущей сессии; если новый терминал всё ещё не видит `pi`, добавьте в `~/.bashrc`
+(или `~/.zshrc`):
+
+```bash
+export PATH="$HOME/.pi/agent/bin:$PATH"
+```
+
 ### Или через git
 
 ```bash
