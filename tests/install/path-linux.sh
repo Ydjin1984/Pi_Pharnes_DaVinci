@@ -14,7 +14,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 HOME_TEST="$WORK/home"
-mkdir -p "$HOME_TEST/.local/bin" "$HOME_TEST/.pi/agent/bin" "$HOME_TEST/.local/node/bin"
+# ~/.local/bin намеренно НЕ создаём: установщик обязан создать его сам.
+mkdir -p "$HOME_TEST/.pi/agent/bin" "$HOME_TEST/.local/node/bin"
 export HOME="$HOME_TEST"
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
 unset PI_AGENT_DIR 2>/dev/null || true
@@ -55,6 +56,9 @@ cat "$WORK/block.sh" >> "$WORK/run.sh"
 
 bash "$WORK/run.sh" >/dev/null || fail "блок функций завершился ошибкой"
 pass "функции отработали"
+
+[ -d "$HOME/.local/bin" ] || fail "установщик не создал ~/.local/bin"
+pass "каталог ~/.local/bin создан"
 
 [ -f "$HOME/.local/bin/pi" ] || fail "шим ~/.local/bin/pi не создан"
 pass "шим создан: ~/.local/bin/pi"

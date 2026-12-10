@@ -397,6 +397,9 @@ write_pi_shim() {
 ensure_pi_shim() {
   local launcher="$PI_BIN_DIR/pi" dir shim
   [ -x "$launcher" ] || return 0
+  # ~/.local/bin есть не в каждой системе, но именно он первым попадает в PATH
+  # из профиля: создаём, чтобы новые терминалы видели шим и pi.
+  mkdir -p "$HOME/.local/bin" 2>/dev/null || true
   # /usr/local/bin — для root: в его PATH обычно нет ~/.local/bin, а писать
   # туда он имеет право.
   for dir in "$HOME/.local/bin" "$HOME/bin" "/usr/local/bin"; do
@@ -425,11 +428,11 @@ ensure_profile_path() {
       note "PATH уже прописан в $f"
       return 0
     fi
-    printf '\n# >>> pi (Pi Pharnes DaVinci) >>>\nexport PATH="$HOME/.pi/agent/bin:$PATH"\n# <<< pi (Pi Pharnes DaVinci) <<<\n' >> "$f"
+    printf '\n# >>> pi (Pi Pharnes DaVinci) >>>\nexport PATH="$HOME/.local/bin:$HOME/.pi/agent/bin:$PATH"\n# <<< pi (Pi Pharnes DaVinci) <<<\n' >> "$f"
     note "PATH для новых терминалов добавлен в $f"
     return 0
   done
-  printf '\n# >>> pi (Pi Pharnes DaVinci) >>>\nexport PATH="$HOME/.pi/agent/bin:$PATH"\n# <<< pi (Pi Pharnes DaVinci) <<<\n' >> "$HOME/.profile"
+  printf '\n# >>> pi (Pi Pharnes DaVinci) >>>\nexport PATH="$HOME/.local/bin:$HOME/.pi/agent/bin:$PATH"\n# <<< pi (Pi Pharnes DaVinci) <<<\n' >> "$HOME/.profile"
   note "создан $HOME/.profile со строкой PATH для pi"
 }
 
