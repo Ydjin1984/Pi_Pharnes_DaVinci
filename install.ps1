@@ -1,4 +1,4 @@
-#requires -version 5.1
+﻿#requires -version 5.1
 <#
 .SYNOPSIS
     Pi Pharnes DaVinci — установка pi с русским меню, веб-поиском, Context7 и управлением компьютером.

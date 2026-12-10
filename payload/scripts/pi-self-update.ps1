@@ -1,4 +1,4 @@
-#requires -version 5.1
+﻿#requires -version 5.1
 <#
 .SYNOPSIS
     Обновление pi и сборки Pi Pharnes DaVinci — вызывается командой "pi update".
