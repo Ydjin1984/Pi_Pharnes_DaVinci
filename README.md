@@ -50,6 +50,12 @@
 ### Windows (PowerShell)
 
 ```powershell
+irm https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.ps1 | iex
+```
+
+Та же установка через временный файл (если `irm … | iex` неудобен):
+
+```powershell
 powershell -ExecutionPolicy Bypass -c "iwr -useb https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.ps1 -OutFile $env:TEMP\pi-setup.ps1; & $env:TEMP\pi-setup.ps1"
 ```
 
@@ -63,17 +69,27 @@ curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/i
 > старый файл установщика. В этом случае добавьте к ссылке любой параметр, например
 > `...install.ps1?t=1` (или `...install.sh?t=1`), — кеш обойдётся.
 
+### После установки `pi` работает сразу — без нового терминала
+
+Обе ОС не умеют передать изменённый `PATH` обратно в уже открытое окно: установщик
+меняет только своё окружение и профиль. Поэтому, кроме записи `~/.pi/agent/bin` в
+`PATH` пользователя (она нужна новым окнам), установщик кладёт маленькую команду
+`pi` в каталог, который в `PATH` **уже есть**:
+
+| ОС | Куда кладётся | Что это даёт |
+|---|---|---|
+| Windows | `pi.cmd` в `~/.local/bin`, `%APPDATA%\npm` или `WindowsApps` (первый, что уже в PATH) | `pi` виден текущему окну PowerShell |
+| Linux / macOS | симлинк `~/.local/bin/pi` → `~/.pi/agent/bin/pi` | `pi` виден текущему шеллу |
+
+Шим только передаёт управление настоящему `pi` из `~/.pi/agent/bin`, поэтому
+`pi update` его не ломает. Если подходящего каталога нет, установщик честно
+печатает одну строку для текущего окна (`$env:Path = …` или `export PATH=…`)
+вместо «откройте новый терминал».
+
 На Linux и macOS установщик сам поставит официальный pi, если его ещё нет: вопросов
 он не задаёт, а в конце не запускает pi. Если Node старее 22.19, установщик
 останавливается и печатает команды обновления — на старом Node официальный pi
 поставил бы ветку `0.7x`, к которой наша надстройка не применяется.
-Каталог `~/.pi/agent/bin` добавляется в `PATH`
-текущей сессии; если новый терминал всё ещё не видит `pi`, добавьте в `~/.bashrc`
-(или `~/.zshrc`):
-
-```bash
-export PATH="$HOME/.pi/agent/bin:$PATH"
-```
 
 ### Или через git
 
@@ -205,7 +221,7 @@ Get-Content "$env:USERPROFILE\.pi\agent\install\current-version"   # верси�
 на активный pi):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -c "iwr -useb https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.ps1 -OutFile $env:TEMP\pi-setup.ps1; & $env:TEMP\pi-setup.ps1"
+irm https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.ps1 | iex
 ```
 
 ---
@@ -1027,8 +1043,8 @@ by elements, not by pixels. Permission is asked once per session; `Ctrl+Alt+Shif
 takes control back at any moment.
 
 ```bash
-# Windows
-powershell -ExecutionPolicy Bypass -c "iwr -useb https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.ps1 -OutFile $env:TEMP\pi-setup.ps1; & $env:TEMP\pi-setup.ps1"
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.ps1 | iex
 # Linux / macOS
 curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.sh | bash
 ```

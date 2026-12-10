@@ -39,6 +39,14 @@ jobs:
       - name: Тесты ui-pro
         run: node tests/ui-pro/run.mjs
 
+      - name: Тесты установки (команда pi работает сразу)
+        run: node tests/install/path.mjs
+
+      - name: Живая проверка команды pi (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash tests/install/path-linux.sh
+
       - name: Тесты браузера (без Chrome — только загрузка модулей)
         run: node --check tests/browser-cdp/run.mjs
 

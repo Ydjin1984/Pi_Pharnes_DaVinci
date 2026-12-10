@@ -17,6 +17,12 @@
 
     Надстройка не подменяет обновление pi: `pi update` обновляет официальный
     pi сам, а перевод накатывается поверх автоматически.
+
+    Команда pi после установки работает СРАЗУ, в том же окне: кроме записи
+    ~/.pi/agent/bin в PATH пользователя установщик кладёт маленький pi.cmd в
+    каталог, который уже есть в PATH (обычно ~/.local/bin). Windows не умеет
+    передать изменённый PATH обратно в открытое окно, поэтому без шима pi в нём
+    не находился бы до перезапуска терминала.
 .PARAMETER SourceDir
     Каталог с исходниками (там, где лежат payload/ и install.ps1). Если не задан —
     скрипт ищет файлы рядом с собой, а если их нет — скачивает архив с GitHub.
@@ -38,6 +44,9 @@
     Не создавать models.json из шаблона. Нужно, если конфигурация моделей готовится отдельно.
 .PARAMETER DryRun
     Показать шаги без изменений.
+.EXAMPLE
+    irm https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.ps1 | iex
+    Установка одной командой в текущем окне PowerShell: после неё pi работает сразу.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File install.ps1
 .EXAMPLE
@@ -243,6 +252,95 @@ function Assert-PiBinInUserPath {
     Write-Note ('добавлено в PATH пользователя: ' + $bin)
 }
 
+# --- Команда pi должна работать СРАЗУ после установки -----------------------
+# Windows не передаёт изменённый PATH обратно в уже открытое окно: установщик
+# меняет только своё окружение и реестр для будущих окон. Поэтому одной записи
+# в PATH мало — если установщик запущен отдельным процессом (например,
+# «powershell -c "... & install.ps1"»), в том же окне pi всё равно не найдётся,
+# хотя всё установлено. Решение — маленький шим в каталоге, который в PATH
+# УЖЕ есть: он виден текущему окну без перезапуска.
+$script:PiShimMarker = 'Pi Pharnes DaVinci shim'
+
+function Get-PiShimCandidates {
+    # Порядок важен: сначала личные каталоги пользователя, затем npm, и только
+    # потом системный WindowsApps (там лежат алиасы Store и мешать им не надо).
+    $list = @()
+    if ($env:USERPROFILE) { $list += (Join-Path $env:USERPROFILE '.local\bin') }
+    if ($env:APPDATA)     { $list += (Join-Path $env:APPDATA 'npm') }
+    if ($env:LOCALAPPDATA) { $list += (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps') }
+    return $list
+}
+
+function Get-PiShimDir {
+    # Возвращает первый каталог, который одновременно: уже есть в PATH текущего
+    # процесса, существует и доступен на запись. Иначе шим бесполезен.
+    $pathParts = @($env:Path -split ';' | Where-Object { $_ })
+    foreach ($candidate in (Get-PiShimCandidates)) {
+        if (-not $candidate) { continue }
+        $full = ''
+        try { $full = [System.IO.Path]::GetFullPath($candidate).TrimEnd('\') } catch { continue }
+        $inPath = $false
+        foreach ($p in $pathParts) {
+            $q = $p.Trim().Trim('"').TrimEnd('\')
+            if ($q -ieq $full) { $inPath = $true; break }
+        }
+        if (-not $inPath) { continue }
+        if (-not (Test-Path -LiteralPath $full)) { continue }
+        try {
+            $probe = Join-Path $full ('.pi-shim-probe-' + [guid]::NewGuid().ToString('N'))
+            [System.IO.File]::WriteAllText($probe, '')
+            Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+        } catch { continue }
+        return $full
+    }
+    return ''
+}
+
+function Install-PiShim {
+    # Кладёт pi.cmd в каталог, который уже в PATH. Сам pi.cmd официального
+    # установщика трогать нельзя: его перезаписывает «pi update». Наш шим только
+    # передаёт управление ему (и поэтому переживает обновления pi).
+    $bin = Join-Path (Get-PiAgentDir) 'bin'
+    $launcher = Join-Path $bin 'pi.cmd'
+    if (-not (Test-Path -LiteralPath $launcher)) { return '' }
+    $dir = Get-PiShimDir
+    if (-not $dir) { return '' }
+    $shim = Join-Path $dir 'pi.cmd'
+    # Внутри .cmd — только ASCII: консоль Windows читает его в OEM-кодировке,
+    # и кириллица превратилась бы в мусор.
+    $body = @(
+        '@ECHO off',
+        ('REM ' + $script:PiShimMarker + ': pi works in this terminal right after install.'),
+        'SETLOCAL',
+        ('IF NOT EXIST "' + $launcher + '" GOTO missing'),
+        ('CALL "' + $launcher + '" %*'),
+        'EXIT /B %ERRORLEVEL%',
+        ':missing',
+        ('ECHO pi is not installed: "' + $launcher + '" 1>&2'),
+        'ECHO Reinstall it with: https://pi.dev 1>&2',
+        'EXIT /B 127',
+        ''
+    ) -join "`r`n"
+    if (Test-Path -LiteralPath $shim) {
+        $existing = ''
+        try { $existing = [System.IO.File]::ReadAllText($shim) } catch { $existing = '' }
+        if ($existing.IndexOf($script:PiShimMarker) -lt 0) {
+            Write-Note ('в ' + $dir + ' своя команда pi — шим не трогаю')
+            return ''
+        }
+        if ($existing -eq $body) { return $shim }
+    }
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($shim, $body, $utf8)
+    return $shim
+}
+
+function Get-PiCurrentWindowHint {
+    # Команда для УЖЕ открытого окна: пользователю не нужно искать новый терминал.
+    $bin = Join-Path (Get-PiAgentDir) 'bin'
+    return ('$env:Path = "' + $bin + ';" + $env:Path')
+}
+
 # Слой 0: официальный установщик pi. Запускаем его НЕинтерактивно: при
 # перенаправленном вводе он сам выбирает действие по умолчанию —
 #   нет pi          → install
@@ -406,6 +504,10 @@ else {
 if (-not $DryRun) {
     Add-PiBinToProcessPath
     Assert-PiBinInUserPath
+    # Шим в каталоге, который уже в PATH: команда pi работает в том же окне,
+    # даже если установщик запущен отдельным процессом.
+    $piShim = Install-PiShim
+    if ($piShim) { Write-Ok ('команда pi доступна в этом окне: ' + $piShim) }
     # Лишняя npm-копия рядом с управляемой установкой — источник путаницы:
     # запускается не она, а перевод раньше уходил именно в неё. Убираем.
     $managedVer = Get-ManagedPiVersion
@@ -477,6 +579,7 @@ if ($DryRun) {
     if ($src) { Write-Dry ("powershell -File " + (Join-Path $src 'payload\extras\copy-path\install-copy-path.ps1')) }
     else      { Write-Dry 'install-copy-path.ps1 из архива GitHub' }
     Write-Note 'пункты меню пишутся в HKCU, права администратора не нужны'
+    Write-Dry 'положить pi.cmd в каталог из PATH (команда pi заработает сразу, без нового окна)'
     Write-Host ''
     Write-Host '  Режим -DryRun: ничего не изменено.' -ForegroundColor Yellow
     return
@@ -741,7 +844,20 @@ $managedNow = Get-ManagedPiVersion
 $legacyNow = Get-LegacyPiVersion
 if ($managedNow) { Write-Ok ('официальный pi ' + $managedNow + ' — управляемая установка') }
 elseif ($legacyNow) { Write-Ok ('официальный pi ' + $legacyNow + ' — глобальный npm-пакет') }
-else { Write-Warn2 'pi не найден — откройте новый терминал или повторите установку' }
+else { Write-Warn2 'pi не найден — повторите установку (официальный установщик pi.dev)' }
+
+# Команда pi должна работать в ЭТОМ окне, а не «в следующем». Шим кладётся в
+# каталог, который уже есть в PATH, поэтому проверяем именно его — установщик
+# добавил ~/.pi/agent/bin в своё окружение в любом случае, и такая проверка
+# ничего бы не сказала о реальном окне пользователя.
+if ($piShim -and (Test-Path -LiteralPath $piShim)) {
+    Write-Ok ('команда pi видна в текущем окне: ' + $piShim)
+}
+elseif (-not $DryRun) {
+    Write-Warn2 'в этом окне команда pi ещё не видна — выполните одну строку:'
+    Write-Note (Get-PiCurrentWindowHint)
+    Write-Note 'в новых окнах pi будет доступен сам: PATH пользователя уже обновлён'
+}
 try {
     $finalVersion = ((& pi --version) 2>$null | Out-String).Trim()
     if ($finalVersion) {
@@ -756,7 +872,8 @@ try {
     }
 }
 catch {
-    Write-Warn2 'не удалось запустить pi — откройте новый терминал'
+    Write-Warn2 'не удалось запустить pi — откройте новое окно или выполните:'
+    Write-Note (Get-PiCurrentWindowHint)
 }
 
 # Целостность активного пакета pi: обновление пишет файлы пофайлово и при обрыве
@@ -766,7 +883,12 @@ if (Test-Path $integrity) { & node $integrity }
 
 Write-Host ''
 Write-Host '  Готово!' -ForegroundColor Green
-Write-Host '  Запустите: pi' -ForegroundColor White
+if ($piShim -and (Test-Path -LiteralPath $piShim)) {
+    Write-Host '  Запустите: pi' -ForegroundColor White
+} else {
+    Write-Host '  Запустите pi — для ЭТОГО окна сначала одна строка:' -ForegroundColor White
+    Write-Host ('  ' + (Get-PiCurrentWindowHint)) -ForegroundColor Yellow
+}
 Write-Host '  В pi нажмите "/" — меню на русском.' -ForegroundColor DarkGray
 Write-Host '  Обновление pi: pi update — официальный pi обновляется сам, наша надстройка' -ForegroundColor DarkGray
 Write-Host '  накатывается поверх автоматически (при старте pi).' -ForegroundColor DarkGray

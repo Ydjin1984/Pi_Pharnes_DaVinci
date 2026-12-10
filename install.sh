@@ -2,6 +2,9 @@
 # Pi Pharnes DaVinci — установка в два слоя: официальный pi + наша надстройка
 # (русское меню и интерфейс, веб-поиск, браузер, Context7, управление компьютером).
 #   curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.sh | bash
+# После установки команда pi работает СРАЗУ в том же терминале: кроме строки PATH
+# в профиле установщик кладёт симлинк в каталог, который уже есть в PATH
+# (~/.local/bin), — шелл не умеет обновлять PATH открытого окна сам.
 # Флаги: --force, --skip-pi, --no-config, --no-hook, --dry-run
 set -euo pipefail
 
@@ -193,6 +196,65 @@ if [ -d "$PI_BIN_DIR" ]; then
   esac
 fi
 
+# --- Команда pi должна работать СРАЗУ после установки -----------------------
+# POSIX-шелл тоже не передаёт изменённый PATH обратно в открытое окно: команда
+# «curl … | bash» выполняется отдельным процессом, и её export PATH на ваш
+# терминал не влияет. Поэтому кладём симлинк в каталог, который в PATH уже
+# есть (обычно ~/.local/bin) — именно его увидит текущее окно, без перезапуска.
+# В профиль при этом всё равно пишется строка PATH: она нужна новым терминалам.
+# >>> pi-path-functions >>> (маркеры нужны tests/install/path-linux.sh)
+PI_SHIM=""
+
+ensure_pi_symlink() {
+  local launcher="$PI_BIN_DIR/pi" dir link target
+  [ -x "$launcher" ] || return 0
+  for dir in "$HOME/.local/bin" "$HOME/bin"; do
+    case ":$PATH:" in *":$dir:"*) ;; *) continue ;; esac
+    [ -d "$dir" ] && [ -w "$dir" ] || continue
+    link="$dir/pi"
+    if [ -L "$link" ]; then
+      target="$(readlink "$link" 2>/dev/null || true)"
+      if [ "$target" = "$launcher" ]; then printf '%s' "$link"; return 0; fi
+      note "в $dir своя команда pi — симлинк не трогаю" >&2
+      continue
+    fi
+    if [ -e "$link" ]; then
+      note "в $dir своя команда pi — симлинк не трогаю" >&2
+      continue
+    fi
+    if ln -s "$launcher" "$link" 2>/dev/null; then printf '%s' "$link"; return 0; fi
+  done
+  return 0
+}
+
+# PATH для будущих терминалов. Официальный установщик pi обычно делает это сам,
+# но полагаться на это нельзя: если строки нет — добавляем свою, ровно один раз.
+ensure_profile_path() {
+  [ -d "$PI_BIN_DIR" ] || return 0
+  local f
+  for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+    [ -f "$f" ] || continue
+    if grep -qF '.pi/agent/bin' "$f" 2>/dev/null; then
+      note "PATH уже прописан в $f"
+      return 0
+    fi
+    printf '\n# >>> pi (Pi Pharnes DaVinci) >>>\nexport PATH="$HOME/.pi/agent/bin:$PATH"\n# <<< pi (Pi Pharnes DaVinci) <<<\n' >> "$f"
+    note "PATH для новых терминалов добавлен в $f"
+    return 0
+  done
+  printf '\n# >>> pi (Pi Pharnes DaVinci) >>>\nexport PATH="$HOME/.pi/agent/bin:$PATH"\n# <<< pi (Pi Pharnes DaVinci) <<<\n' >> "$HOME/.profile"
+  note "создан $HOME/.profile со строкой PATH для pi"
+}
+
+if [ "$DRYRUN" -eq 0 ] && [ -d "$PI_BIN_DIR" ]; then
+  ensure_profile_path
+  PI_SHIM="$(ensure_pi_symlink)"
+  if [ -n "$PI_SHIM" ]; then
+    ok "команда pi доступна в этом окне: $PI_SHIM"
+  fi
+fi
+# <<< pi-path-functions <<<
+
 # Лишняя npm-копия рядом с управляемой установкой — источник путаницы:
 # запускается не она, а перевод раньше уходил именно в неё.
 if [ -n "$(managed_pi_version)" ] && [ -n "$(npm_pi_version)" ]; then
@@ -287,6 +349,8 @@ if [ "$DRYRUN" -eq 1 ]; then
   step 5 "Инструменты сборки";     dry "скопировать pi-layout.mjs, pi-ru-commands.mjs, pi-ru-ui.mjs, ru-ui.json, pi-overlay-sync.mjs, pi-self-update.sh, check-integrity.mjs и skills-lazy.mjs в $SCRIPTS_DIR (со старых tools/ — перенести)"
   step 6 "Конфигурация";           dry "node payload/scripts/pi-configure.mjs --templates payload/config (из скачанного архива)"
   step 7 "Русский интерфейс и надстройка"; dry "node $SCRIPTS_DIR/pi-overlay-sync.mjs --force (меню и интерфейс поверх активного pi)"
+  dry "положить симлинк pi в каталог из PATH (команда заработает сразу, без нового терминала)"
+  dry "дописать PATH для новых терминалов в ~/.profile, ~/.bashrc или ~/.zshrc"
   echo ""; echo "  Режим --dry-run: ничего не изменено."
   exit 0
 fi
@@ -467,12 +531,18 @@ elif [ -n "$NPM_VERSION" ]; then
 elif command -v pi >/dev/null 2>&1; then
   ok "pi найден в PATH — версия не определена"
 else
-  warn "pi не найден в PATH — откройте новый терминал"
+  warn "pi не найден в PATH — повторите установку"
 fi
-if ! command -v pi >/dev/null 2>&1 && [ -x "$AGENT_DIR/bin/pi" ]; then
-  note "команда pi лежит в $AGENT_DIR/bin — добавьте в профиль (~/.bashrc или ~/.zshrc):"
+# Команда должна работать в ЭТОМ окне, а не «в следующем». Симлинк кладётся в
+# каталог, который уже есть в PATH, поэтому проверяем именно его: установщик
+# добавил ~/.pi/agent/bin в своё окружение в любом случае, и такая проверка
+# ничего бы не сказала о реальном окне пользователя.
+if [ -n "${PI_SHIM:-}" ] && [ -x "$PI_SHIM" ]; then
+  ok "команда pi видна в текущем окне: $PI_SHIM"
+elif [ -x "$AGENT_DIR/bin/pi" ]; then
+  note "в этом окне команда pi ещё не видна — выполните одну строку:"
   note '  export PATH="$HOME/.pi/agent/bin:$PATH"'
-  note "и выполните: source ~/.bashrc"
+  note "в новых терминалах pi будет доступен сам (PATH прописан в профиле)"
 fi
 
 # Смоук-тест: команда есть — значит должен и запускаться. Частая причина отказа
@@ -490,7 +560,12 @@ fi
 
 echo ""
 echo "  Готово!"
-echo "  Запустите: pi"
+if [ -n "${PI_SHIM:-}" ] && [ -x "$PI_SHIM" ]; then
+  echo "  Запустите: pi"
+else
+  echo "  Запустите pi — для ЭТОГО окна сначала одна строка:"
+  echo "    export PATH=\"\$HOME/.pi/agent/bin:\$PATH\""
+fi
 echo "  В pi нажмите \"/\" — меню на русском."
 echo "  Обновление pi: pi update — официальный pi обновляется сам,"
 echo "  наша надстройка накатывается поверх автоматически."
