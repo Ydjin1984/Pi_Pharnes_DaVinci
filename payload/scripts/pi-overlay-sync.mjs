@@ -103,7 +103,11 @@ if (!ruScript) {
 }
 const uiScript = scriptPath("pi-ru-ui.mjs");
 
-say("   надстройка: pi " + layout.version + " — перевод ещё не накатан, применяю");
+say(
+  "   надстройка: pi " +
+    layout.version +
+    (FORCE ? " — применяю заново (--force)" : " — перевод ещё не накатан, применяю"),
+);
 
 function runScript(script) {
   return spawnSync(process.execPath, [script, "--package-dir", layout.pkgDir], {
