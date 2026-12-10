@@ -201,6 +201,59 @@ if [ -n "$(managed_pi_version)" ] && [ -n "$(npm_pi_version)" ]; then
   fi
 fi
 
+# Два Node на машине — ловушка. Лаунчер ~/.pi/agent/bin/pi всегда предпочитает
+# отдельный Node, который официальный установщик когда-то положил в
+# ~/.local/share/pi-node/current. Если там остался Node 20, pi 1.9 падает на
+# импорте node:module («does not provide an export named enableCompileCache»),
+# хотя в PATH уже Node 22. Откладываем старый каталог, чтобы работал Node из PATH.
+standalone_node_root() {
+  printf '%s' "${XDG_DATA_HOME:-$HOME/.local/share}/pi-node"
+}
+
+node_version_ok() {
+  local v="$1" major minor
+  major="${v%%.*}"
+  minor="${v#*.}"; minor="${minor%%.*}"
+  [ -n "$major" ] || return 1
+  [ "$major" -gt 22 ] && return 0
+  [ "$major" -eq 22 ] && [ "$minor" -ge 19 ] && return 0
+  return 1
+}
+
+repair_stale_standalone_node() {
+  local root current exe v pathv
+  root="$(standalone_node_root)"
+  current="$root/current"
+  exe="$current/bin/node"
+  [ -x "$exe" ] || return 0
+  v="$("$exe" -v 2>/dev/null | tr -d 'v')" || return 0
+  [ -n "$v" ] || return 0
+  if node_version_ok "$v"; then
+    return 0
+  fi
+  warn "найден отдельный Node $v от прежней установки pi: $current"
+  note "лаунчер pi всегда предпочитает его, поэтому pi 1.9 на нём не запускается."
+  pathv="$(node -v 2>/dev/null | tr -d 'v')"
+  if [ -n "$pathv" ] && node_version_ok "$pathv"; then
+    if mv "$current" "$root/old-$v" 2>/dev/null; then
+      ok "старый Node $v отложен в $root/old-$v — pi возьмёт Node $pathv из PATH"
+    else
+      warn "не удалось отложить $current — уберите его вручную"
+    fi
+  else
+    warn "в PATH нет Node 22.19+ — обновите Node или замените $current"
+  fi
+}
+
+if [ "$DRYRUN" -eq 1 ]; then
+  STALE_NODE="$(standalone_node_root)/current/bin/node"
+  if [ -x "$STALE_NODE" ]; then
+    dry "старый отдельный Node $("$STALE_NODE" -v 2>/dev/null) отложить, чтобы pi взял Node из PATH"
+  fi
+else
+  repair_stale_standalone_node
+fi
+
 # --- 3. Исходники ---------------------------------------------------------
 step 3 "Исходники"
 SRC=""
@@ -407,6 +460,19 @@ if ! command -v pi >/dev/null 2>&1 && [ -x "$AGENT_DIR/bin/pi" ]; then
   note "команда pi лежит в $AGENT_DIR/bin — добавьте в профиль (~/.bashrc или ~/.zshrc):"
   note '  export PATH="$HOME/.pi/agent/bin:$PATH"'
   note "и выполните: source ~/.bashrc"
+fi
+
+# Смоук-тест: команда есть — значит должен и запускаться. Частая причина отказа
+# при этом — второй, старый Node (см. repair_stale_standalone_node выше).
+if command -v pi >/dev/null 2>&1; then
+  if PI_RUN="$(pi --version 2>&1)"; then
+    ok "pi запускается: $PI_RUN"
+  else
+    warn "pi установлен, но не запускается."
+    note "частая причина — старый отдельный Node в $(standalone_node_root)/current"
+    note "проверьте: $(standalone_node_root)/current/bin/node -v (нужен 22.19+)"
+    note "лечение: mv \"$(standalone_node_root)/current\" \"$(standalone_node_root)/old-node\""
+  fi
 fi
 
 echo ""

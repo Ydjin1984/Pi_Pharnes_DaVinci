@@ -182,6 +182,56 @@ function Add-PiBinToProcessPath {
     if ($parts -notcontains $bin) { $env:Path = $bin + ';' + $env:Path }
 }
 
+# Два Node на машине — ловушка. Лаунчер pi (bin\pi.cmd) всегда предпочитает
+# отдельный Node, который официальный установщик когда-то положил в
+# %LOCALAPPDATA%\pi-node\current. Если там остался Node 20, pi 1.9 падает на
+# импорте node:module, хотя в PATH уже Node 22. Откладываем старый каталог.
+function Test-NodeVersionOk {
+    param([string]$Version)
+    if (-not $Version) { return $false }
+    $parts = $Version.TrimStart('v').Split('.')
+    $major = 0
+    $minor = 0
+    [void][int]::TryParse($parts[0], [ref]$major)
+    if ($parts.Count -gt 1) { [void][int]::TryParse($parts[1], [ref]$minor) }
+    return ($major -gt 22 -or ($major -eq 22 -and $minor -ge 19))
+}
+
+function Repair-StaleStandaloneNode {
+    if (-not $env:LOCALAPPDATA) { return }
+    $root = Join-Path $env:LOCALAPPDATA 'pi-node'
+    $current = Join-Path $root 'current'
+    $exe = Join-Path $current 'node.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { return }
+    $v = ''
+    try { $v = ((& $exe --version 2>$null | Out-String).Trim()).TrimStart('v') } catch { return }
+    if (-not $v) { return }
+    if (Test-NodeVersionOk $v) { return }
+
+    Write-Warn2 "найден отдельный Node $v от прежней установки pi: $current"
+    Write-Note 'лаунчер pi всегда предпочитает его, поэтому pi 1.9 на нём не запускается.'
+
+    $pathVersion = ''
+    if (Get-Command node -ErrorAction SilentlyContinue) {
+        try { $pathVersion = ((& node --version 2>$null | Out-String).Trim()) } catch { $pathVersion = '' }
+    }
+    if (Test-NodeVersionOk $pathVersion) {
+        $bak = Join-Path $root ('old-' + $v)
+        if (Test-Path -LiteralPath $bak) { $bak = $bak + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss') }
+        try {
+            Move-Item -LiteralPath $current -Destination $bak -Force
+            Write-Ok ('старый Node ' + $v + ' отложен в ' + $bak + ' — pi возьмёт Node из PATH')
+        }
+        catch {
+            Write-Warn2 ('не удалось отложить ' + $current + ': ' + $_.Exception.Message)
+            Write-Note 'закройте запущенные pi и повторите установку'
+        }
+    }
+    else {
+        Write-Warn2 ('в PATH нет Node 22.19+ — обновите Node или уберите ' + $current)
+    }
+}
+
 function Assert-PiBinInUserPath {
     $bin = Join-Path (Get-PiAgentDir) 'bin'
     if (-not (Test-Path -LiteralPath $bin)) { return }
@@ -368,6 +418,7 @@ if (-not $DryRun) {
         }
         else { Write-Ok 'npm-копия удалена' }
     }
+    Repair-StaleStandaloneNode
 }
 
 # --- 3. Исходники ----------------------------------------------------------
@@ -684,8 +735,18 @@ elseif ($legacyNow) { Write-Ok ('официальный pi ' + $legacyNow + ' �
 else { Write-Warn2 'pi не найден — откройте новый терминал или повторите установку' }
 try {
     $finalVersion = ((& pi --version) 2>$null | Out-String).Trim()
-    if ($finalVersion) { Write-Ok "pi отвечает: $finalVersion" } else { Write-Warn2 'pi не отвечает на --version' }
-} catch {
+    if ($finalVersion) {
+        Write-Ok "pi запускается: $finalVersion"
+    }
+    else {
+        Write-Warn2 'pi установлен, но не запускается.'
+        $standalone = Join-Path $env:LOCALAPPDATA 'pi-node\current'
+        Write-Note ('частая причина — старый отдельный Node: ' + $standalone)
+        Write-Note ('проверьте: ' + (Join-Path $standalone 'node.exe') + ' --version (нужен 22.19+)')
+        Write-Note ('лечение: переименуйте ' + $standalone + ' и запустите установщик снова')
+    }
+}
+catch {
     Write-Warn2 'не удалось запустить pi — откройте новый терминал'
 }
 

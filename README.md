@@ -205,6 +205,38 @@ powershell -ExecutionPolicy Bypass -c "iwr -useb https://raw.githubusercontent.c
 
 ---
 
+## Если pi не запускается: `SyntaxError ... enableCompileCache`
+
+```
+SyntaxError: The requested module 'node:module' does not provide an export named
+'enableCompileCache'
+Node.js v20.20.1
+```
+
+Это не сломанный пакет: `pi` запущен старым Node. Лаунчер `~/.pi/agent/bin/pi`
+(и `bin\pi.cmd` в Windows) **всегда предпочитает отдельный Node**, который
+официальный установщик когда-то положил рядом с агентом — он главнее того, что
+в `PATH`:
+
+| Платформа | Каталог отдельного Node |
+|---|---|
+| Linux / macOS | `${XDG_DATA_HOME:-~/.local/share}/pi-node/current` |
+| Windows | `%LOCALAPPDATA%\pi-node\current` |
+
+Проверить и убрать старый Node (Linux / macOS):
+
+```bash
+~/.local/share/pi-node/current/bin/node -v          # покажет v20.x
+mv ~/.local/share/pi-node/current ~/.local/share/pi-node/old-$(date +%s)
+pi --version                                        # теперь возьмётся Node из PATH
+```
+
+Начиная с 2.7.5 установщик делает это сам: находит старый отдельный Node,
+откладывает его в `old-<версия>` (если в `PATH` есть Node 22.19+) и предупреждает,
+если подходящего Node в `PATH` нет. Достаточно запустить установщик ещё раз.
+
+---
+
 ## Если при старте: `Error: MCP failed to load: Cannot find module .../runtime-XXXX.js`
 
 Это не сбой pi и не сбой сборки — это след незавершённой установки: пакет пишется

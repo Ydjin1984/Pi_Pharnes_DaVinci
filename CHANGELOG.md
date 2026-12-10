@@ -6,6 +6,22 @@
 
 Правила повышения версии — в [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## 2.7.5 — 2026-12-10
+
+- **Второй, старый Node больше не мешает запуску pi.** Лаунчер `~/.pi/agent/bin/pi`
+  всегда предпочитает отдельный Node, который официальный установщик когда-то
+  положил в `~/.local/share/pi-node/current` (Windows:
+  `%LOCALAPPDATA%\pi-node\current`). Если там остался Node 20, pi 1.9 падает с
+  `SyntaxError: The requested module 'node:module' does not provide an export named
+  'enableCompileCache'`, хотя в PATH уже Node 22.
+  Теперь установщик это находит и откладывает старый каталог в `old-<версия>`,
+  чтобы использовался Node из PATH; если Node 22.19+ в PATH нет — предупреждает
+  и подсказывает, что сделать. Работает в `install.sh` и `install.ps1`.
+- **Смоук-тест в конце установки:** запускается `pi --version`, и при отказе
+  установщик прямо пишет про второй Node и как это лечится.
+- README: раздел «pi не запускается: SyntaxError про enableCompileCache».
+- Версия 2.7.5.
+
 ## 2.7.4 — 2026-12-10
 
 - **Старый Node больше не приводит к «тихо сломанной» установке.** На Node 20
