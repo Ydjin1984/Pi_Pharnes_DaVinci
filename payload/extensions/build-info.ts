@@ -3,6 +3,13 @@
 // Зачем отдельно от `pi update`: pi вызывает наш сценарий обновления только
 // когда обновляется сам pi. Пока pi свежий, изменения сборки не приезжали
 // вообще. Поэтому версия сборки живёт отдельно и обновляется командой /build.
+//
+// С версии 1.9 официальный pi ставится «управляемо» (releases/<версия>) и
+// обновляется своим механизмом — selfUpdateCommand мы для него не ставим.
+// Значит, после `pi update` новый релиз pi оказывается без русского меню.
+// Чтобы надстройка не отваливалась, при старте сессии расширение сравнивает
+// версию активного pi с той, для которой перевод уже применён, и при
+// расхождении запускает pi-overlay-sync.mjs (накат поверх официального pi).
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,6 +19,11 @@ import path from 'node:path';
 const AGENT_DIR = path.join(os.homedir(), '.pi', 'agent');
 const LOCAL_FILE = path.join(AGENT_DIR, 'build-version.json');
 const UPDATER = path.join(AGENT_DIR, 'scripts', 'pi-self-update.ps1');
+
+// Надстройка: та же метка, что в payload/scripts/pi-layout.mjs.
+const OVERLAY_TAG = 'ru-1';
+const OVERLAY_STATE = path.join(AGENT_DIR, 'overlay-state.json');
+const OVERLAY_SCRIPT = path.join(AGENT_DIR, 'scripts', 'pi-overlay-sync.mjs');
 
 // Версию читаем через API GitHub: raw кешируется на 5 минут, и сразу после
 // публикации обновление «не видит» новую версию. API отдаёт состояние ветки.
@@ -38,6 +50,50 @@ function compare(a, b) {
     if (pa[i] < pb[i]) return -1;
   }
   return 0;
+}
+
+// --- официальный pi и состояние нашей надстройки ---------------------------
+// Управляемая установка (pi 1.9+) держит активный релиз в
+// ~/.pi/agent/install/releases/<версия>, а текущий номер — в current-version.
+function managedPiVersion() {
+  const root = process.env.PI_MANAGED_INSTALL_ROOT || path.join(AGENT_DIR, 'install');
+  try {
+    return fs.readFileSync(path.join(root, 'current-version'), 'utf8').replace(/^\uFEFF/, '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function readOverlayState() {
+  try {
+    const data = JSON.parse(fs.readFileSync(OVERLAY_STATE, 'utf8').replace(/^\uFEFF/, ''));
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function needsOverlaySync() {
+  const version = managedPiVersion();
+  // Для npm-установки перевод накатывает наш selfUpdateCommand в pi update.
+  if (!version) return false;
+  const state = readOverlayState();
+  return !state || state.piVersion !== version || state.overlay !== OVERLAY_TAG || state.status !== 'ok';
+}
+
+function startOverlaySync() {
+  if (!fs.existsSync(OVERLAY_SCRIPT)) return false;
+  try {
+    const child = spawn(process.execPath, [OVERLAY_SCRIPT, '--quiet'], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function fetchRemoteVersion() {
@@ -92,6 +148,23 @@ function tailOf(text, lines) {
 }
 
 export default function (pi) {
+  // Официальный pi обновился сам (pi update) — новый релиз пришёл без русского
+  // меню. Накатываем надстройку заново, в фоне: старт pi не задерживаем и
+  // ничего не ломаем, если что-то пойдёт не так.
+  pi.on('session_start', async (_event, ctx) => {
+    try {
+      if (!needsOverlaySync()) return;
+      if (!startOverlaySync()) return;
+      ctx.ui.notify(
+        'pi ' + managedPiVersion() + ': накатываю надстройку Pi Pharnes DaVinci поверх новой версии.\n' +
+          'Меню по "/" станет русским после перезапуска pi.',
+        'info',
+      );
+    } catch {
+      // расширение не должно мешать запуску pi
+    }
+  });
+
   pi.registerCommand('build', {
     description: 'Версия сборки: /build — проверить обновления, /build update — обновить',
     handler: async function (args, ctx) {
@@ -147,7 +220,17 @@ export default function (pi) {
       }
 
       const when = local.installedAt ? '\nУстановлена: ' + String(local.installedAt).slice(0, 19).replace('T', ' ') : '';
-      ctx.ui.notify('Сборка ' + local.version + ' — последняя.' + when + stale, 'info');
+      // Два слоя установки: официальный pi и наша надстройка поверх него.
+      const piVersion = managedPiVersion();
+      const overlay = readOverlayState();
+      const overlayOk = Boolean(overlay && overlay.status === 'ok' && overlay.piVersion === piVersion);
+      const layers =
+        '\n\npi: ' +
+        (piVersion ? piVersion + ' (официальная установка)' : 'npm-пакет') +
+        (piVersion
+          ? '\nнадстройка: ' + (overlayOk ? 'накатана' : 'не накатана — выполните /build update')
+          : '\nнадстройка: применяется при pi update');
+      ctx.ui.notify('Сборка ' + local.version + ' — последняя.' + when + layers + stale, 'info');
     }
   });
 }

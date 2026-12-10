@@ -3,28 +3,32 @@
  * pi-ru-ui.mjs — русификация интерфейса pi (TUI), а не только меню слэш-команд.
  *
  * Что делает:
- *   1) находит установленный пакет @earendil-works/pi-coding-agent;
+ *   1) находит АКТИВНЫЙ экземпляр pi: управляемую установку
+ *      (~/.pi/agent/install/releases/<версия>) или глобальный npm-пакет;
  *   2) в собранном бандле (dist/bundle/chunks/*.js) заменяет английские строки
  *      интерфейса на русские по таблице ru-ui.json, лежащей рядом со скриптом;
  *   3) подставляет в шапку версию нашей сборки (из ~/.pi/agent/build-version.json)
  *      вместо версии upstream pi;
  *   4) перед первой правкой сохраняет оригинал файла в <файл>.ru-orig.
  *
- * Скрипт идемпотентный. После обновления pi переводы слетают — запустите снова.
+ * Скрипт идемпотентный. После обновления pi переводы слетают — запустите снова
+ * (это делает pi-overlay-sync.mjs при старте pi).
  *
  * Использование:
  *   node pi-ru-ui.mjs            # применить перевод
  *   node pi-ru-ui.mjs --check    # показать, что будет сделано, ничего не меняя
  *   node pi-ru-ui.mjs --restore  # откатить перевод из .ru-orig
  *   node pi-ru-ui.mjs --verbose  # печатать каждую замену
+ *   node pi-ru-ui.mjs --package-dir <каталог пакета>   # явно указать пакет
+ *   node pi-ru-ui.mjs --quiet    # только ошибки
  */
 
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const PACKAGE_NAME = "@earendil-works/pi-coding-agent";
+import { describeLayout, detectLayout } from "./pi-layout.mjs";
+
 const BACKUP_SUFFIX = ".ru-orig";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TABLE_FILE = path.join(HERE, "ru-ui.json");
@@ -32,23 +36,37 @@ const TABLE_FILE = path.join(HERE, "ru-ui.json");
 const CHECK = process.argv.includes("--check");
 const RESTORE = process.argv.includes("--restore");
 const VERBOSE = process.argv.includes("--verbose");
+const QUIET = process.argv.includes("--quiet");
 
-function log(text) { console.log(text); }
+const log = QUIET ? () => {} : (text) => console.log(text);
 
-function findPackageDir() {
-  const candidates = [];
-  if (process.env.PI_PACKAGE_DIR) candidates.push(process.env.PI_PACKAGE_DIR);
-  if (process.env.APPDATA) candidates.push(path.join(process.env.APPDATA, "npm", "node_modules", PACKAGE_NAME));
-  if (process.env.HOME) candidates.push(path.join(process.env.HOME, ".npm-global", "lib", "node_modules", PACKAGE_NAME));
-  for (const c of candidates) {
-    if (c && fs.existsSync(path.join(c, "package.json"))) return c;
+function argValue(names) {
+  for (let i = 0; i < process.argv.length; i += 1) {
+    const arg = process.argv[i];
+    for (const name of names) {
+      if (arg === name && process.argv[i + 1]) return process.argv[i + 1];
+      if (arg.startsWith(name + "=")) return arg.slice(name.length + 1);
+    }
   }
-  try {
-    const root = execSync("npm root -g", { encoding: "utf8" }).trim();
-    const p = path.join(root, PACKAGE_NAME);
-    if (fs.existsSync(path.join(p, "package.json"))) return p;
-  } catch (e) {}
-  throw new Error("Не найден пакет " + PACKAGE_NAME + ". Установлен ли pi?");
+  return "";
+}
+
+function resolvePackageDir() {
+  const explicit = argValue(["--package-dir", "--pkg"]);
+  if (explicit) {
+    const dir = path.resolve(explicit);
+    if (fs.existsSync(path.join(dir, "package.json"))) return { pkgDir: dir, layout: null };
+    throw new Error("В каталоге нет package.json: " + dir);
+  }
+  const layout = detectLayout();
+  if (layout.kind === "none") {
+    throw new Error(
+      "Не найден установленный pi.\n" +
+        "Установите официальный pi: powershell -c \"irm https://pi.dev/install.ps1 | iex\"\n" +
+        "Затем повторите установку сборки.",
+    );
+  }
+  return { pkgDir: layout.pkgDir, layout };
 }
 
 function loadTable() {
@@ -192,8 +210,9 @@ function restore(pkgDir) {
 }
 
 function main() {
-  const pkgDir = findPackageDir();
+  const { pkgDir, layout } = resolvePackageDir();
   log("Пакет pi: " + pkgDir);
+  if (layout) log("Установка: " + describeLayout(layout));
   if (!fs.existsSync(TABLE_FILE)) throw new Error("Нет таблицы переводов " + TABLE_FILE);
   const table = loadTable();
   log("Переводов в таблице: " + table.length);

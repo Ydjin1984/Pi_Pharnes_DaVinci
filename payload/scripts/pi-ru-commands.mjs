@@ -3,7 +3,8 @@
  * pi-ru-commands.mjs — русификация меню слэш-команд pi (то, что всплывает при нажатии "/").
  *
  * Что делает:
- *   1) находит установленный пакет @earendil-works/pi-coding-agent;
+ *   1) находит АКТИВНЫЙ экземпляр pi: управляемую установку
+ *      (~/.pi/agent/install/releases/<версия>) или глобальный npm-пакет;
  *   2) в бандле находит массив BUILTIN_SLASH_COMMANDS и переводит description у 24 команд;
  *   3) переводит описания команд встроенных расширений (mcp, llama) — в бандле и в dist/extensions;
  *   4) делает резервную копию каждого изменённого файла (<файл>.ru-orig), если её ещё нет.
@@ -15,13 +16,14 @@
  *   node pi-ru-commands.mjs            # применить перевод
  *   node pi-ru-commands.mjs --check    # только показать, что будет сделано
  *   node pi-ru-commands.mjs --restore  # откатить перевод из .ru-orig
+ *   node pi-ru-commands.mjs --package-dir <каталог пакета>   # явно указать пакет
+ *   node pi-ru-commands.mjs --quiet    # только ошибки
  */
 
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
 
-const PACKAGE_NAME = "@earendil-works/pi-coding-agent";
+import { describeLayout, detectLayout } from "./pi-layout.mjs";
 const BACKUP_SUFFIX = ".ru-orig";
 const BT = "\x60"; // обратная кавычка
 
@@ -67,21 +69,39 @@ const EXT = [
 
 const CHECK = process.argv.includes("--check");
 const RESTORE = process.argv.includes("--restore");
+const QUIET = process.argv.includes("--quiet");
+if (QUIET) console.log = () => {};
 
-function findPackageDir() {
-  const candidates = [];
-  if (process.env.PI_PACKAGE_DIR) candidates.push(process.env.PI_PACKAGE_DIR);
-  if (process.env.APPDATA) candidates.push(path.join(process.env.APPDATA, "npm", "node_modules", PACKAGE_NAME));
-  if (process.env.HOME) candidates.push(path.join(process.env.HOME, ".npm-global", "lib", "node_modules", PACKAGE_NAME));
-  for (const c of candidates) {
-    if (c && fs.existsSync(path.join(c, "package.json"))) return c;
+function argValue(names) {
+  for (let i = 0; i < process.argv.length; i += 1) {
+    const arg = process.argv[i];
+    for (const name of names) {
+      if (arg === name && process.argv[i + 1]) return process.argv[i + 1];
+      if (arg.startsWith(name + "=")) return arg.slice(name.length + 1);
+    }
   }
-  try {
-    const root = execSync("npm root -g", { encoding: "utf8" }).trim();
-    const p = path.join(root, PACKAGE_NAME);
-    if (fs.existsSync(path.join(p, "package.json"))) return p;
-  } catch (e) {}
-  throw new Error("Не найден пакет " + PACKAGE_NAME + ". Установлен ли pi?");
+  return "";
+}
+
+// Куда именно писать перевод. Управляемая установка pi (releases/<версия>) —
+// это отдельный каталог на каждую версию, поэтому «правильного» пути заранее
+// нет: его надо определять. Логика — в pi-layout.mjs.
+function resolvePackageDir() {
+  const explicit = argValue(["--package-dir", "--pkg"]);
+  if (explicit) {
+    const dir = path.resolve(explicit);
+    if (fs.existsSync(path.join(dir, "package.json"))) return { pkgDir: dir, layout: null, explicit: true };
+    throw new Error("В каталоге нет package.json: " + dir);
+  }
+  const layout = detectLayout();
+  if (layout.kind === "none") {
+    throw new Error(
+      "Не найден установленный pi.\n" +
+        "Установите официальный pi: powershell -c \"irm https://pi.dev/install.ps1 | iex\"\n" +
+        "Затем повторите установку сборки.",
+    );
+  }
+  return { pkgDir: layout.pkgDir, layout, explicit: false };
 }
 
 function findChunk(pkgDir) {
@@ -175,9 +195,29 @@ function restoreAll(files) {
 }
 
 function main() {
-  const pkgDir = findPackageDir();
+  let resolved;
+  try {
+    resolved = resolvePackageDir();
+  } catch (e) {
+    console.error("   !   " + e.message);
+    process.exit(2);
+  }
+  const pkgDir = resolved.pkgDir;
+  const layout = resolved.layout;
   console.log("Пакет pi: " + pkgDir);
-  const chunk = findChunk(pkgDir);
+  if (layout) console.log("Установка: " + describeLayout(layout));
+
+  let chunk;
+  try {
+    chunk = findChunk(pkgDir);
+  } catch (e) {
+    console.error("   !   " + e.message);
+    if (layout) {
+      console.error("       Версия pi: " + layout.version + " — похоже, в ней изменился бандл меню.");
+      console.error("       Перевод не применён; проверьте обновление сборки.");
+    }
+    process.exit(3);
+  }
   console.log("Бандл: " + path.basename(chunk));
 
   const extFiles = [

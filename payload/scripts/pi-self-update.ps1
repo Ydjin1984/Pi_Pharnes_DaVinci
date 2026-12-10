@@ -3,15 +3,26 @@
 .SYNOPSIS
     Обновление pi и сборки Pi Pharnes DaVinci — вызывается командой "pi update".
 .DESCRIPTION
-    0) сверяет версию сборки с репозиторием и сообщает, если вышла новая;
-    1) ставит новую версию pi (npm install -g {installSpec});
-    2) заново применяет русское меню слэш-команд;
-    3) обновляет расширение веб-поиска из репозитория сборки;
-    4) обновляет движок управления компьютером (расширение, скрипты, навык);
-    5) обновляет пункты "Скопировать полный/относительный путь" в меню Проводника;
-    6) записывает установленную версию сборки в build-version.json.
+    Установка в два слоя: официальный pi и наша надстройка поверх него.
 
-    Параметры подставляет сам pi:
+    0) сверяет версию сборки с репозиторием и сообщает, если вышла новая;
+    1) официальный pi:
+         - управляемая установка pi 1.9+ (~/.pi/agent/install) — НЕ трогаем:
+           её обновляет сам pi командой `pi update` (selfUpdateCommand для неё
+           не ставится, иначе pi перестаёт обновлять себя и рядом появляется
+           лишняя npm-копия);
+         - глобальный npm-пакет — ставим новую версию (npm install -g {installSpec});
+    2) обновляет наши скрипты из репозитория сборки;
+    3) накатывает надстройку поверх активного pi: русское меню слэш-команд и
+       русский интерфейс (pi-overlay-sync.mjs);
+    4) обновляет расширение веб-поиска;
+    4b) обновляет расширение браузера (browser_*);
+    4c) обновляет оформление интерфейса (ui-pro) и раскладку навыков;
+    5) обновляет движок управления компьютером (расширение, скрипты, навык);
+    6) обновляет пункты "Скопировать полный/относительный путь" в меню Проводника;
+    7) записывает установленную версию сборки в build-version.json.
+
+    Параметры подставляет сам pi (только для npm-установки):
       {installSpec} = @earendil-works/pi-coding-agent@<версия>
       {version}     = <версия>
 .PARAMETER InstallSpec
@@ -80,6 +91,61 @@ function Compare-Version([string]$Left, [string]$Right) {
         if ($x -lt $y) { return -1 }
     }
     return 0
+}
+
+# --- Раскладка установки pi -------------------------------------------------
+# pi 1.9+ ставится «управляемо»: релиз в ~/.pi/agent/install/releases/<версия>,
+# команда pi — в ~/.pi/agent/bin. Старая установка — глобальный npm-пакет.
+# Те же правила продублированы в payload/scripts/pi-layout.mjs.
+function Get-PiManagedRoot {
+    if ($env:PI_MANAGED_INSTALL_ROOT) { return [System.IO.Path]::GetFullPath($env:PI_MANAGED_INSTALL_ROOT) }
+    return Join-Path $agentDir 'install'
+}
+
+function Get-ManagedPiVersion {
+    $root = Get-PiManagedRoot
+    $marker = Join-Path $root 'managed-install.json'
+    if (-not (Test-Path -LiteralPath $marker)) { return '' }
+    try {
+        $m = [System.IO.File]::ReadAllText($marker, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($m.kind -ne 'pi-managed-install' -or $m.schemaVersion -ne 1 -or $m.layout -ne 'releases-v1') { return '' }
+    } catch { return '' }
+    $cur = Join-Path $root 'current-version'
+    if (Test-Path -LiteralPath $cur) {
+        $v = ([System.IO.File]::ReadAllText($cur, [System.Text.Encoding]::UTF8)).Trim()
+        if ($v) {
+            $pkg = Join-Path $root ('releases\' + $v + '\node_modules\@earendil-works\pi-coding-agent\package.json')
+            if (Test-Path -LiteralPath $pkg) { return $v }
+        }
+    }
+    $releases = Join-Path $root 'releases'
+    if (Test-Path -LiteralPath $releases) {
+        foreach ($d in (Get-ChildItem -LiteralPath $releases -Directory | Sort-Object Name -Descending)) {
+            $pkg = Join-Path $d.FullName 'node_modules\@earendil-works\pi-coding-agent\package.json'
+            if (Test-Path -LiteralPath $pkg) { return $d.Name }
+        }
+    }
+    return ''
+}
+
+function Get-NpmGlobalRoot {
+    if ($env:PI_NPM_ROOT) { return $env:PI_NPM_ROOT }
+    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+        if ($env:APPDATA) { return (Join-Path $env:APPDATA 'npm\node_modules') }
+        return ''
+    }
+    $root = & npm root -g 2>$null
+    if ($LASTEXITCODE -eq 0 -and $root) { return ([string]$root).Trim() }
+    if ($env:APPDATA) { return (Join-Path $env:APPDATA 'npm\node_modules') }
+    return ''
+}
+
+function Get-LegacyPiVersion {
+    $root = Get-NpmGlobalRoot
+    if (-not $root) { return '' }
+    $pkg = Join-Path $root '@earendil-works\pi-coding-agent\package.json'
+    if (-not (Test-Path -LiteralPath $pkg)) { return '' }
+    try { return [string](Get-Content -LiteralPath $pkg -Raw | ConvertFrom-Json).version } catch { return '' }
 }
 
 # Загрузка файла из репозитория сборки.
@@ -159,67 +225,117 @@ if ($remoteBuildVersion) {
     }
 }
 
-# --- 1. pi -----------------------------------------------------------------
+# --- 1. Официальный pi ------------------------------------------------------
 Write-Host ''
-Write-Host '== 1. pi ==' -ForegroundColor Cyan
-if ($SkipNpm) {
+Write-Host '== 1. Официальный pi ==' -ForegroundColor Cyan
+$managedVersion = Get-ManagedPiVersion
+$legacyVersion = Get-LegacyPiVersion
+if ($managedVersion) {
+    Write-Ok ('управляемая установка pi ' + $managedVersion + ' — обновляется командой pi update')
+    Write-Note 'официальный pi обновляет сам себя; наша сборка его файлы не подменяет'
+}
+elseif ($SkipNpm) {
     Write-Ok 'пропущено (-SkipNpm)'
-} else {
+}
+else {
     if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
         throw 'npm не найден: установите Node.js 22.19+ с https://nodejs.org'
     }
+    if ($legacyVersion) { Write-Note ('npm-установка pi ' + $legacyVersion) }
     & npm install -g $InstallSpec
     if ($LASTEXITCODE -ne 0) { throw ('npm install завершился с кодом ' + $LASTEXITCODE) }
     Write-Ok 'пакет pi обновлён'
 }
 
-# Проверка целостности: npm пишет пакет пофайлово. Если установка оборвалась
-# (или pi запущен, пока идёт обновление), бандл ссылается на ещё не записанный
-# чанк — отсюда 'Cannot find module .../runtime-XXXX.js imported from .../chunk-YYYY.js'.
+# Проверка целостности активного экземпляра pi (управляемого или npm).
+# Установка пишет пакет пофайлово: при обрыве бандл ссылается на ещё не
+# записанный чанк — отсюда 'Cannot find module .../runtime-XXXX.js'.
 $integrity = Join-Path $agentDir 'scripts\check-integrity.mjs'
 if (Test-Path $integrity) {
     & node $integrity
     if ($LASTEXITCODE -ne 0) {
-        if (-not $SkipNpm) {
+        if (-not $SkipNpm -and -not $managedVersion) {
             Write-Warn2 'пакет pi неполный — повторяю установку'
             & npm install -g $InstallSpec
             & node $integrity
         }
         if ($LASTEXITCODE -ne 0) {
-            Write-Warn2 ('пакет pi неполный: выполните npm install -g ' + $InstallSpec + ' --force')
+            if ($managedVersion) {
+                Write-Warn2 'пакет pi неполный: переустановите его официальным установщиком с https://pi.dev'
+            }
+            else {
+                Write-Warn2 ('пакет pi неполный: выполните npm install -g ' + $InstallSpec + ' --force')
+            }
         }
     }
 }
 
-# --- 2. Русский интерфейс --------------------------------------------------
+# --- 2. Инструменты сборки --------------------------------------------------
+# Сначала обновляем свои скрипты, потом ими же накатываем надстройку: иначе
+# перевод делался бы старой версией скриптов, которая не умеет искать
+# управляемую установку pi 1.9+.
 Write-Host ''
-Write-Host '== 2. Русский интерфейс ==' -ForegroundColor Cyan
-$ru = Join-Path $agentDir 'scripts\pi-ru-commands.mjs'
-if (Test-Path $ru) {
-    & node $ru
-    if ($LASTEXITCODE -eq 0) {
-        Write-Ok 'меню по / переведено'
-    } else {
-        Write-Warn2 ('русификация меню не применилась — запустите вручную: node "' + $ru + '"')
+Write-Host '== 2. Инструменты сборки ==' -ForegroundColor Cyan
+$toolFiles = @(
+    @{ Rel = 'payload/scripts/pi-layout.mjs';       Name = 'pi-layout.mjs' },
+    @{ Rel = 'payload/scripts/pi-ru-commands.mjs';  Name = 'pi-ru-commands.mjs' },
+    @{ Rel = 'payload/scripts/pi-ru-ui.mjs';        Name = 'pi-ru-ui.mjs' },
+    @{ Rel = 'payload/scripts/ru-ui.json';          Name = 'ru-ui.json' },
+    @{ Rel = 'payload/scripts/pi-overlay-sync.mjs'; Name = 'pi-overlay-sync.mjs' },
+    @{ Rel = 'payload/scripts/check-integrity.mjs'; Name = 'check-integrity.mjs' }
+)
+foreach ($tool in $toolFiles) {
+    $tmp = $null
+    $target = Join-Path $agentDir ('scripts\' + $tool.Name)
+    try {
+        $tmp = Join-Path $env:TEMP ('pi-tool-' + [guid]::NewGuid().ToString('N'))
+        if (-not (Save-RepoFile $tool.Rel $tmp)) { throw 'не удалось скачать файл' }
+        if ((Get-Item -LiteralPath $tmp).Length -lt 200) { throw 'файл подозрительно мал' }
+        if ((Test-Path -LiteralPath $target) -and ((Get-Sha256 $target) -eq (Get-Sha256 $tmp))) {
+            Write-Ok ($tool.Name + ' уже актуален')
+        }
+        else {
+            Copy-Item $tmp $target -Force
+            Write-Ok ($tool.Name + ' обновлён')
+        }
     }
-} else {
-    Write-Warn2 ('не найден ' + $ru)
-}
-$ruUi = Join-Path $agentDir 'scripts\pi-ru-ui.mjs'
-if (Test-Path $ruUi) {
-    & node $ruUi
-    if ($LASTEXITCODE -eq 0) {
-        Write-Ok 'интерфейс переведён, в шапке — версия сборки'
-    } else {
-        Write-Warn2 ('русификация интерфейса не применилась — запустите вручную: node "' + $ruUi + '"')
+    catch {
+        Write-Warn2 ('не удалось обновить ' + $tool.Name + ': ' + $_.Exception.Message)
     }
-} else {
-    Write-Warn2 ('не найден ' + $ruUi + ' — интерфейс останется английским')
+    finally {
+        if ($tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
 }
 
-# --- 3. Расширение веб-поиска ----------------------------------------------
+# --- 3. Надстройка: меню и интерфейс ----------------------------------------
+# Перевод применяем к АКТИВНОМУ pi и запоминаем результат в overlay-state.json.
 Write-Host ''
-Write-Host '== 3. Веб-поиск ==' -ForegroundColor Cyan
+Write-Host '== 3. Надстройка: меню и интерфейс ==' -ForegroundColor Cyan
+$overlay = Join-Path $agentDir 'scripts\pi-overlay-sync.mjs'
+if (Test-Path -LiteralPath $overlay) {
+    & node $overlay --force
+    if ($LASTEXITCODE -eq 0) {
+        Write-Ok 'надстройка накатана поверх pi'
+    }
+    else {
+        Write-Warn2 ('надстройка не накаталась — запустите вручную: node "' + $overlay + '" --force')
+    }
+}
+else {
+    $ru = Join-Path $agentDir 'scripts\pi-ru-commands.mjs'
+    if (Test-Path -LiteralPath $ru) {
+        & node $ru
+        if ($LASTEXITCODE -eq 0) { Write-Ok 'меню по / переведено' }
+        else { Write-Warn2 ('русификация не применилась — запустите вручную: node "' + $ru + '"') }
+    }
+    else {
+        Write-Warn2 ('не найден ' + $ru)
+    }
+}
+
+# --- 4. Расширение веб-поиска ----------------------------------------------
+Write-Host ''
+Write-Host '== 4. Веб-поиск ==' -ForegroundColor Cyan
 $dst = Join-Path $agentDir 'extensions\websearch.ts'
 try {
     $tmp = Join-Path $env:TEMP ('pi-websearch-' + [guid]::NewGuid().ToString('N') + '.ts')
@@ -244,9 +360,9 @@ try {
     Write-Note 'оставлен текущий файл'
 }
 
-# --- 3b. Расширение браузера (CDP) ------------------------------------------
+# --- 4b. Расширение браузера (CDP) ------------------------------------------
 Write-Host ''
-Write-Host '== 3b. Браузер через CDP ==' -ForegroundColor Cyan
+Write-Host '== 4b. Браузер через CDP ==' -ForegroundColor Cyan
 $dstCdp = Join-Path $agentDir 'extensions\browser-cdp.ts'
 try {
     $tmpCdp = Join-Path $env:TEMP ('pi-browser-cdp-' + [guid]::NewGuid().ToString('N') + '.ts')
@@ -271,10 +387,10 @@ try {
     Write-Note 'оставлен текущий файл'
 }
 
-# --- 3c. Оформление интерфейса (ui-pro) -------------------------------------
+# --- 4c. Оформление интерфейса (ui-pro) -------------------------------------
 # Расширение-каталог: три файла кладём в extensions\ui-pro.
 Write-Host ''
-Write-Host '== 3c. Оформление интерфейса ==' -ForegroundColor Cyan
+Write-Host '== 4c. Оформление интерфейса ==' -ForegroundColor Cyan
 $uiProFiles = @('index.ts', 'lib.mjs', 'package.json')
 $uiProDir = Join-Path $agentDir 'extensions\ui-pro'
 foreach ($name in $uiProFiles) {
@@ -319,9 +435,9 @@ try {
     if ($slTmp) { Remove-Item -LiteralPath $slTmp -Force -ErrorAction SilentlyContinue }
 }
 
-# --- 4. Управление компьютером ---------------------------------------------
+# --- 5. Управление компьютером ---------------------------------------------
 Write-Host ''
-Write-Host '== 4. Управление компьютером ==' -ForegroundColor Cyan
+Write-Host '== 5. Управление компьютером ==' -ForegroundColor Cyan
 if ($env:OS -ne 'Windows_NT') {
     Write-Ok 'пропущено (только Windows)'
 }
@@ -359,9 +475,9 @@ else {
     }
 }
 
-# --- 5. Копирование пути ---------------------------------------------------
+# --- 6. Копирование пути ---------------------------------------------------
 Write-Host ''
-Write-Host '== 5. Копирование пути ==' -ForegroundColor Cyan
+Write-Host '== 6. Копирование пути ==' -ForegroundColor Cyan
 if ($env:OS -ne 'Windows_NT') {
     Write-Ok 'пропущено (только Windows)'
 }
@@ -392,10 +508,10 @@ else {
     }
 }
 
-# --- 6. Запись версии сборки ------------------------------------------------
+# --- 7. Запись версии сборки ------------------------------------------------
 # Пишем без BOM: этот файл читает Node, а JSON.parse спотыкается на BOM.
 Write-Host ''
-Write-Host '== 6. Версия сборки ==' -ForegroundColor Cyan
+Write-Host '== 7. Версия сборки ==' -ForegroundColor Cyan
 if ($remoteBuildVersion) {
     try {
         $meta = [ordered]@{

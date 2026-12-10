@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Pi Pharnes DaVinci — установка pi с русским меню, веб-поиском и Context7.
+# Pi Pharnes DaVinci — установка в два слоя: официальный pi + наша надстройка
+# (русское меню и интерфейс, веб-поиск, браузер, Context7, управление компьютером).
 #   curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.sh | bash
 # Флаги: --force, --skip-pi, --no-config, --no-hook, --dry-run
 set -euo pipefail
@@ -29,6 +30,40 @@ dry()  { echo "   [dry-run] $1"; }
 AGENT_DIR="${PI_AGENT_DIR:-$HOME/.pi/agent}"
 EXT_DIR="$AGENT_DIR/extensions"
 SCRIPTS_DIR="$AGENT_DIR/scripts"
+MANAGED_ROOT="${PI_MANAGED_INSTALL_ROOT:-$AGENT_DIR/install}"
+
+# --- Раскладка установки pi ------------------------------------------------
+# pi 1.9+ официальный установщик ставит «управляемо»:
+#   ~/.pi/agent/install/releases/<версия>  — сам релиз
+#   ~/.pi/agent/install/current-version    — активная версия
+#   ~/.pi/agent/bin/pi                     — команда pi
+# Старая установка — глобальный npm-пакет. Те же правила — в pi-layout.mjs.
+managed_pi_version() {
+  [ -f "$MANAGED_ROOT/managed-install.json" ] || return 0
+  grep -q '"kind": *"pi-managed-install"' "$MANAGED_ROOT/managed-install.json" 2>/dev/null || return 0
+  local pkg="node_modules/@earendil-works/pi-coding-agent/package.json"
+  local v=""
+  if [ -f "$MANAGED_ROOT/current-version" ]; then
+    v="$(tr -d '[:space:]' < "$MANAGED_ROOT/current-version")"
+    if [ -n "$v" ] && [ -f "$MANAGED_ROOT/releases/$v/$pkg" ]; then
+      printf '%s' "$v"; return 0
+    fi
+  fi
+  local d
+  for d in $(ls -1 "$MANAGED_ROOT/releases" 2>/dev/null | sort -Vr); do
+    if [ -f "$MANAGED_ROOT/releases/$d/$pkg" ]; then printf '%s' "$d"; return 0; fi
+  done
+}
+
+run_official_pi_installer() {
+  note "запускаю официальный установщик pi.dev (он сам выберет: установка/миграция/обновление)"
+  if curl -fsSL https://pi.dev/install.sh | sh; then
+    ok "официальный установщик отработал"
+    return 0
+  fi
+  warn "официальный установщик не отработал"
+  return 1
+}
 
 echo ""
 echo "  Pi Pharnes DaVinci"
@@ -49,16 +84,33 @@ else
 fi
 
 # --- 2. pi ----------------------------------------------------------------
-step 2 "Установка pi"
+step 2 "Официальный pi"
+MANAGED_VERSION="$(managed_pi_version)"
 if [ "$SKIP_PI" -eq 1 ]; then
   ok "пропущено (--skip-pi)"
-elif command -v pi >/dev/null 2>&1 && [ "$FORCE" -eq 0 ]; then
-  ok "pi уже установлен ($(pi --version 2>/dev/null || echo 'версия неизвестна'))"
+elif [ -n "$MANAGED_VERSION" ]; then
+  ok "управляемая установка pi $MANAGED_VERSION"
+  if [ "$FORCE" -eq 1 ]; then
+    if [ "$DRYRUN" -eq 1 ]; then
+      dry "переустановить официальный pi (официальный установщик, reinstall)"
+    else
+      run_official_pi_installer || warn "продолжаю с текущей версией pi"
+    fi
+  else
+    note "официальный pi обновляется командой: pi update (сам pi, без нашей сборки)"
+  fi
 elif [ "$DRYRUN" -eq 1 ]; then
-  dry "npm install -g @earendil-works/pi-coding-agent"
+  if command -v pi >/dev/null 2>&1; then
+    dry "официальный установщик pi.dev: перевести npm-установку на управляемую"
+  else
+    dry "официальный установщик pi.dev: install (pi не найден)"
+  fi
 else
-  npm install -g "@earendil-works/pi-coding-agent"
-  ok "pi установлен"
+  run_official_pi_installer || {
+    warn "ставлю npm-пакет как резервный вариант"
+    npm install -g "@earendil-works/pi-coding-agent"
+    ok "pi установлен через npm"
+  }
 fi
 
 # --- 3. Исходники ---------------------------------------------------------
@@ -89,9 +141,9 @@ if [ "$DRYRUN" -eq 1 ]; then
   if [ -n "$SRC" ]; then dry "скопировать $SRC/payload/extensions/websearch.ts -> $EXT_DIR/websearch.ts"; else dry "скопировать payload/extensions/websearch.ts в $EXT_DIR"; fi
   if [ -n "$SRC" ]; then dry "скопировать $SRC/payload/extensions/browser-cdp.ts -> $EXT_DIR/browser-cdp.ts"; else dry "скопировать payload/extensions/browser-cdp.ts в $EXT_DIR"; fi
   if [ -n "$SRC" ]; then dry "скопировать каталог $SRC/payload/extensions/ui-pro -> $EXT_DIR/ui-pro"; else dry "скопировать каталог payload/extensions/ui-pro в $EXT_DIR"; fi
-  step 5 "Инструменты сборки";     dry "скопировать pi-ru-commands.mjs, pi-ru-ui.mjs, ru-ui.json и pi-self-update.sh в $SCRIPTS_DIR (со старых tools/ — перенести)"
+  step 5 "Инструменты сборки";     dry "скопировать pi-layout.mjs, pi-ru-commands.mjs, pi-ru-ui.mjs, ru-ui.json, pi-overlay-sync.mjs, pi-self-update.sh, check-integrity.mjs и skills-lazy.mjs в $SCRIPTS_DIR (со старых tools/ — перенести)"
   step 6 "Конфигурация";           dry "node $SRC/payload/scripts/pi-configure.mjs --templates $SRC/payload/config"
-  step 7 "Русский интерфейс";      dry "node $SCRIPTS_DIR/pi-ru-commands.mjs && node $SCRIPTS_DIR/pi-ru-ui.mjs"
+  step 7 "Русский интерфейс и надстройка"; dry "node $SCRIPTS_DIR/pi-overlay-sync.mjs --force (меню и интерфейс поверх активного pi)"
   echo ""; echo "  Режим --dry-run: ничего не изменено."
   exit 0
 fi
@@ -198,7 +250,7 @@ note "computer-use (управление окнами и программами)
 
 # --- 5. Инструменты сборки -------------------------------------------------
 step 5 "Инструменты сборки"
-for name in pi-ru-commands.mjs pi-ru-ui.mjs ru-ui.json pi-self-update.sh check-integrity.mjs skills-lazy.mjs; do
+for name in pi-layout.mjs pi-ru-commands.mjs pi-ru-ui.mjs ru-ui.json pi-overlay-sync.mjs pi-self-update.sh check-integrity.mjs skills-lazy.mjs; do
   if [ ! -f "$SRC/payload/scripts/$name" ]; then warn "не найден $name — пропущено"; continue; fi
   if [ -f "$SCRIPTS_DIR/$name" ] && cmp -s "$SCRIPTS_DIR/$name" "$SRC/payload/scripts/$name"; then
     ok "$name уже установлен"
@@ -216,26 +268,22 @@ if [ "$NO_CONFIG" -eq 1 ]; then CONF_ARGS+=(--no-mcp --no-context); fi
 if [ "$NO_HOOK" -eq 1 ]; then CONF_ARGS+=(--no-hook); fi
 if ! node "${CONF_ARGS[@]}"; then warn "настройка конфигурации завершилась с ошибкой"; fi
 
-# --- 7. Русский интерфейс --------------------------------------------------
-step 7 "Русский интерфейс"
-if node "$SCRIPTS_DIR/pi-ru-commands.mjs"; then
+# --- 7. Слой 1: надстройка поверх официального pi --------------------------
+step 7 "Русский интерфейс и надстройка"
+if [ -f "$SCRIPTS_DIR/pi-overlay-sync.mjs" ] && node "$SCRIPTS_DIR/pi-overlay-sync.mjs" --force; then
+  ok "надстройка накатана поверх pi (меню и интерфейс)"
+elif [ -f "$SCRIPTS_DIR/pi-ru-commands.mjs" ] && node "$SCRIPTS_DIR/pi-ru-commands.mjs"; then
   ok "меню по / переведено"
-else
-  warn "русификация меню не применилась — запустите вручную: node $SCRIPTS_DIR/pi-ru-commands.mjs"
-fi
-if [ -f "$SCRIPTS_DIR/pi-ru-ui.mjs" ]; then
-  if node "$SCRIPTS_DIR/pi-ru-ui.mjs"; then
-    ok "интерфейс переведён, в шапке — версия сборки"
-  else
-    warn "русификация интерфейса не применилась — запустите вручную: node $SCRIPTS_DIR/pi-ru-ui.mjs"
+  if [ -f "$SCRIPTS_DIR/pi-ru-ui.mjs" ]; then
+    node "$SCRIPTS_DIR/pi-ru-ui.mjs" || warn "русификация интерфейса не применилась"
   fi
 else
-  warn "не найден pi-ru-ui.mjs — интерфейс останется английским"
+  warn "надстройка не накаталась — запустите вручную: node $SCRIPTS_DIR/pi-overlay-sync.mjs --force"
 fi
 
-# целостность пакета pi (npm пишет файлы пофайлово)
+# целостность активного экземпляра pi
 if [ -f "$SCRIPTS_DIR/check-integrity.mjs" ]; then
-  node "$SCRIPTS_DIR/check-integrity.mjs" || warn "пакет pi неполный: npm install -g @earendil-works/pi-coding-agent@latest --force"
+  node "$SCRIPTS_DIR/check-integrity.mjs" || warn "пакет pi неполный: переустановите его официальным установщиком (https://pi.dev)"
 fi
 
 # --- 8. Модель -------------------------------------------------------------
@@ -254,8 +302,11 @@ fi
 
 # --- 9. Проверка -----------------------------------------------------------
 step 9 "Проверка"
-if command -v pi >/dev/null 2>&1; then
-  ok "pi $(pi --version)"
+MANAGED_VERSION="$(managed_pi_version)"
+if [ -n "$MANAGED_VERSION" ]; then
+  ok "официальный pi $MANAGED_VERSION — управляемая установка"
+elif command -v pi >/dev/null 2>&1; then
+  ok "официальный pi $(pi --version 2>/dev/null || echo 'версия неизвестна') — npm-пакет"
 else
   warn "pi не найден в PATH — откройте новый терминал"
 fi
@@ -264,5 +315,7 @@ echo ""
 echo "  Готово!"
 echo "  Запустите: pi"
 echo "  В pi нажмите \"/\" — меню на русском."
-echo "  Обновление: pi update  (или pi update --force)"
+echo "  Обновление pi: pi update — официальный pi обновляется сам,"
+echo "  наша надстройка накатывается поверх автоматически."
+echo "  Обновление сборки: /build update внутри pi."
 echo ""

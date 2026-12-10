@@ -3,15 +3,25 @@
 .SYNOPSIS
     Pi Pharnes DaVinci — установка pi с русским меню, веб-поиском, Context7 и управлением компьютером.
 .DESCRIPTION
-    Ставит pi (npm), копирует расширения web_search/web_fetch и computer_*
-    (управление компьютером через UI Automation), инструменты сборки в ~/.pi/agent,
-    настраивает MCP-сервер context7 и команду "pi update",
-    затем применяет перевод меню слэш-команд на русский.
+    Установка в два слоя, чтобы обновления не ломали друг друга:
+
+      слой 0 — официальный pi. Если pi нет (или он стоит старой npm-установкой),
+               запускается официальный установщик с pi.dev: он сам ставит
+               управляемую установку в ~/.pi/agent/install и сам удаляет
+               npm-копию. Если pi уже стоит — обновляем только когда вышла
+               новая версия (или с -Force).
+      слой 1 — наша надстройка: расширения web_search/web_fetch, browser_*,
+               computer_* (управление компьютером через UI Automation), ui-pro,
+               инструменты сборки в ~/.pi/agent, MCP-сервер context7, модели,
+               перевод меню и интерфейса на русский.
+
+    Надстройка не подменяет обновление pi: `pi update` обновляет официальный
+    pi сам, а перевод накатывается поверх автоматически.
 .PARAMETER SourceDir
     Каталог с исходниками (там, где лежат payload/ и install.ps1). Если не задан —
     скрипт ищет файлы рядом с собой, а если их нет — скачивает архив с GitHub.
 .PARAMETER Force
-    Переустановить pi и перезаписать расширение без бэкапа.
+    Переустановить официальный pi заново и перезаписать расширение без бэкапа.
 .PARAMETER SkipPi
     Не устанавливать pi (только расширения, конфиги и русификация).
 .PARAMETER NoConfig
@@ -74,6 +84,180 @@ function Write-Warn2([string]$Text) { Write-Host ("   !   " + $Text) -Foreground
 function Write-Note([string]$Text)  { Write-Host ("       " + $Text) -ForegroundColor DarkGray }
 function Write-Dry([string]$Text)   { Write-Host ("   [dry-run] " + $Text) -ForegroundColor DarkYellow }
 
+# --- Раскладка установки pi ------------------------------------------------
+# pi 1.9+ официальный установщик ставит «управляемо»:
+#   ~/.pi/agent/install/managed-install.json   маркер
+#   ~/.pi/agent/install/current-version        активный релиз
+#   ~/.pi/agent/install/releases/<версия>/     сам релиз
+#   ~/.pi/agent/bin/pi.cmd                     команда pi (её и запускает PATH)
+# Старая установка — глобальный npm-пакет. Наша надстройка обязана понимать
+# обе раскладки; те же правила продублированы в payload/scripts/pi-layout.mjs
+# (этот файл должен работать и сам по себе, до скачивания payload).
+function Get-PiAgentDir {
+    if ($env:PI_AGENT_DIR) { return [System.IO.Path]::GetFullPath($env:PI_AGENT_DIR) }
+    return Join-Path $env:USERPROFILE '.pi\agent'
+}
+
+function Get-PiManagedRoot {
+    if ($env:PI_MANAGED_INSTALL_ROOT) { return [System.IO.Path]::GetFullPath($env:PI_MANAGED_INSTALL_ROOT) }
+    return Join-Path (Get-PiAgentDir) 'install'
+}
+
+function Get-ManagedPiVersion {
+    param([string]$Root)
+    if (-not $Root) { $Root = Get-PiManagedRoot }
+    $marker = Join-Path $Root 'managed-install.json'
+    if (-not (Test-Path -LiteralPath $marker)) { return '' }
+    try {
+        $m = [System.IO.File]::ReadAllText($marker, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($m.kind -ne 'pi-managed-install' -or $m.schemaVersion -ne 1 -or $m.layout -ne 'releases-v1') { return '' }
+    } catch { return '' }
+    $cur = Join-Path $Root 'current-version'
+    if (Test-Path -LiteralPath $cur) {
+        $v = ([System.IO.File]::ReadAllText($cur, [System.Text.Encoding]::UTF8)).Trim()
+        if ($v) {
+            $pkg = Join-Path $Root ('releases\' + $v + '\node_modules\@earendil-works\pi-coding-agent\package.json')
+            if (Test-Path -LiteralPath $pkg) { return $v }
+        }
+    }
+    $releases = Join-Path $Root 'releases'
+    if (Test-Path -LiteralPath $releases) {
+        foreach ($d in (Get-ChildItem -LiteralPath $releases -Directory | Sort-Object Name -Descending)) {
+            $pkg = Join-Path $d.FullName 'node_modules\@earendil-works\pi-coding-agent\package.json'
+            if (Test-Path -LiteralPath $pkg) { return $d.Name }
+        }
+    }
+    return ''
+}
+
+function Get-NpmGlobalRoot {
+    if ($env:PI_NPM_ROOT) { return $env:PI_NPM_ROOT }
+    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+        if ($env:APPDATA) { return (Join-Path $env:APPDATA 'npm\node_modules') }
+        return ''
+    }
+    $root = & npm root -g 2>$null
+    if ($LASTEXITCODE -eq 0 -and $root) { return ([string]$root).Trim() }
+    if ($env:APPDATA) { return (Join-Path $env:APPDATA 'npm\node_modules') }
+    return ''
+}
+
+function Get-LegacyPiVersion {
+    $root = Get-NpmGlobalRoot
+    if (-not $root) { return '' }
+    $pkg = Join-Path $root '@earendil-works\pi-coding-agent\package.json'
+    if (-not (Test-Path -LiteralPath $pkg)) { return '' }
+    try { return [string](Get-Content -LiteralPath $pkg -Raw | ConvertFrom-Json).version } catch { return '' }
+}
+
+function Get-LatestOfficialPiVersion {
+    try {
+        $meta = Invoke-RestMethod -Uri 'https://pi.dev/api/installer/releases/latest' -UseBasicParsing -TimeoutSec 20
+        if ($meta -and $meta.version) { return [string]$meta.version }
+    } catch { }
+    return ''
+}
+
+# Сравнение версий вида 1.9.0: >0 — первая новее, <0 — вторая новее, 0 — равны.
+function Compare-PiVersion([string]$Left, [string]$Right) {
+    if (-not $Left) { return -1 }
+    if (-not $Right) { return 1 }
+    $a = $Left.Split('.')
+    $b = $Right.Split('.')
+    for ($i = 0; $i -lt 3; $i++) {
+        $x = 0
+        $y = 0
+        if ($i -lt $a.Count) { [void][int]::TryParse($a[$i], [ref]$x) }
+        if ($i -lt $b.Count) { [void][int]::TryParse($b[$i], [ref]$y) }
+        if ($x -gt $y) { return 1 }
+        if ($x -lt $y) { return -1 }
+    }
+    return 0
+}
+
+function Add-PiBinToProcessPath {
+    $bin = Join-Path (Get-PiAgentDir) 'bin'
+    if (-not (Test-Path -LiteralPath $bin)) { return }
+    $parts = $env:Path -split ';'
+    if ($parts -notcontains $bin) { $env:Path = $bin + ';' + $env:Path }
+}
+
+function Assert-PiBinInUserPath {
+    $bin = Join-Path (Get-PiAgentDir) 'bin'
+    if (-not (Test-Path -LiteralPath $bin)) { return }
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    if (-not $userPath) { $userPath = '' }
+    if (($userPath -split ';') -contains $bin) { return }
+    $newPath = if ($userPath) { $bin + ';' + $userPath } else { $bin }
+    [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+    Write-Note ('добавлено в PATH пользователя: ' + $bin)
+}
+
+# Слой 0: официальный установщик pi. Запускаем его НЕинтерактивно: при
+# перенаправленном вводе он сам выбирает действие по умолчанию —
+#   нет pi          → install
+#   npm-копия       → migrate (ставит управляемую и удаляет npm-копию)
+#   уже управляемый → reinstall (то есть обновление до последней версии)
+# Так «сначала официальное» делает сам официальный установщик, а не наши
+# домыслы о том, как правильно раскладывать файлы.
+function Invoke-OfficialPiInstaller {
+    $tmpDir = Join-Path $env:TEMP ('pi-official-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
+    $scriptFile = Join-Path $tmpDir 'install.ps1'
+    $emptyInput = Join-Path $tmpDir 'empty.txt'
+    $outLog = Join-Path $tmpDir 'stdout.log'
+    $errLog = Join-Path $tmpDir 'stderr.log'
+    [System.IO.File]::WriteAllText($emptyInput, '')
+    try {
+        Write-Note 'скачиваю официальный установщик: https://pi.dev/install.ps1'
+        Invoke-WebRequest -Uri 'https://pi.dev/install.ps1' -OutFile $scriptFile -UseBasicParsing -TimeoutSec 60
+        if (-not (Test-Path -LiteralPath $scriptFile) -or (Get-Item -LiteralPath $scriptFile).Length -lt 5000) {
+            throw 'установщик не скачался'
+        }
+        # Запускаем тем же хостом PowerShell, что и мы: у 5.1 и 7 разные
+        # PSModulePath, и дочерний powershell.exe из-под pwsh 7 не может
+        # автозагрузить Microsoft.PowerShell.Security (Get-ExecutionPolicy).
+        $exe = (Get-Process -Id $PID).Path
+        # Официальному установщику нужен pi в PATH, иначе он считает, что pi нет,
+        # и выбирает «install» вместо «reinstall»/«migrate».
+        Add-PiBinToProcessPath
+        Write-Note 'официальный установщик: ставит/обновляет pi (может занять несколько минут)'
+        $oldTerm = $env:TERM
+        $env:TERM = 'dumb'
+        try {
+            $proc = Start-Process -FilePath $exe `
+                -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptFile) `
+                -RedirectStandardInput $emptyInput -RedirectStandardOutput $outLog -RedirectStandardError $errLog `
+                -WindowStyle Hidden -PassThru -Wait
+        }
+        finally { $env:TERM = $oldTerm }
+
+        if (Test-Path -LiteralPath $outLog) {
+            foreach ($line in (Get-Content -LiteralPath $outLog -Tail 8)) {
+                if ($line -and $line.Trim()) { Write-Note $line.Trim() }
+            }
+        }
+        if ($proc.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $errLog) {
+                foreach ($line in (Get-Content -LiteralPath $errLog -Tail 8)) {
+                    if ($line -and $line.Trim()) { Write-Note $line.Trim() }
+                }
+            }
+            Write-Warn2 ('официальный установщик завершился с кодом ' + $proc.ExitCode)
+            return $false
+        }
+        return $true
+    }
+    catch {
+        Write-Warn2 ('официальный установщик: ' + $_.Exception.Message)
+        return $false
+    }
+    finally {
+        Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+
 Write-Host ''
 Write-Host '  Pi Pharnes DaVinci' -ForegroundColor Magenta
 Write-Host '  pi + веб-поиск + Context7 + управление компьютером + русское меню' -ForegroundColor DarkGray
@@ -92,25 +276,81 @@ if ($nodeMajor -lt 22) {
     Write-Ok "Node.js $nodeVersion"
 }
 
-# --- 2. pi -----------------------------------------------------------------
-Write-Step 2 'Установка pi'
-$piInstalled = $null -ne (Get-Command pi -ErrorAction SilentlyContinue)
+# --- 2. Официальный pi (слой 0) --------------------------------------------
+Write-Step 2 'Официальный pi'
+
+$managedVer = Get-ManagedPiVersion
+$legacyVer  = Get-LegacyPiVersion
+
 if ($SkipPi) {
-    Write-Ok 'пропущено (-SkipPi)'
-} elseif ($piInstalled -and -not $Force) {
-    $pv = ''
-    try { $pv = ((& pi --version) 2>$null | Out-String).Trim() } catch { }
-    if ($pv) { Write-Ok "pi уже установлен ($pv)" } else { Write-Ok 'pi уже установлен' }
-} else {
+    Write-Ok 'пропущено (-SkipPi): официальный pi не трогаю'
+}
+elseif ($managedVer) {
+    Write-Ok ('управляемая установка pi ' + $managedVer)
+    $latestVer = if ($DryRun) { '' } else { Get-LatestOfficialPiVersion }
+    $outdated = [bool]($latestVer -and ((Compare-PiVersion $latestVer $managedVer) -gt 0))
+
     if ($DryRun) {
-        Write-Dry 'npm install -g @earendil-works/pi-coding-agent'
-    } else {
-        & npm install -g '@earendil-works/pi-coding-agent'
-        if ($LASTEXITCODE -ne 0) { throw "npm install завершился с кодом $LASTEXITCODE" }
-        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-        $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-        $env:Path = $userPath + ';' + $machinePath
-        Write-Ok 'pi установлен'
+        if ($Force) { Write-Dry 'переустановить официальный pi (официальный установщик, reinstall)' }
+        elseif ($outdated) { Write-Dry ('обновить официальный pi ' + $managedVer + ' -> ' + $latestVer) }
+        else { Write-Dry ('официальный pi ' + $managedVer + ' — обновление командой pi update') }
+    }
+    elseif ($Force -or $outdated) {
+        if ($outdated) { Write-Note ('вышла новая версия официального pi: ' + $managedVer + ' -> ' + $latestVer) }
+        if (Invoke-OfficialPiInstaller) {
+            $nowVer = Get-ManagedPiVersion
+            if ($nowVer) { Write-Ok ('официальный pi: ' + $nowVer) } else { Write-Ok 'официальный pi обновлён' }
+        }
+        else {
+            Write-Warn2 'не удалось обновить официальный pi — продолжаю с текущей версией'
+        }
+    }
+    else {
+        Write-Note 'обновляется командой: pi update (это делает сам pi, без нашей сборки)'
+    }
+}
+elseif ($legacyVer) {
+    if ($DryRun) {
+        Write-Dry ('pi ' + $legacyVer + ' установлен через npm; официальный установщик переведёт его на управляемую установку')
+    }
+    else {
+        Write-Note ('pi ' + $legacyVer + ' установлен через npm — перевожу на официальную управляемую установку')
+        if (-not (Invoke-OfficialPiInstaller)) {
+            Write-Warn2 'официальный установщик не отработал — остаётся прежняя npm-установка'
+        }
+    }
+}
+else {
+    if ($DryRun) {
+        Write-Dry 'официальный установщик pi.dev: install (pi не найден)'
+    }
+    else {
+        Write-Note 'pi не найден — ставлю официальный'
+        if (-not (Invoke-OfficialPiInstaller)) {
+            if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+                throw 'pi не установлен, npm недоступен. Установите Node.js 22.19+ с https://nodejs.org и повторите.'
+            }
+            Write-Warn2 'официальный установщик не сработал — ставлю npm-пакет как резервный вариант'
+            & npm install -g '@earendil-works/pi-coding-agent'
+            if ($LASTEXITCODE -ne 0) { throw "npm install завершился с кодом $LASTEXITCODE" }
+        }
+    }
+}
+
+if (-not $DryRun) {
+    Add-PiBinToProcessPath
+    Assert-PiBinInUserPath
+    # Лишняя npm-копия рядом с управляемой установкой — источник путаницы:
+    # запускается не она, а перевод раньше уходил именно в неё. Убираем.
+    $managedVer = Get-ManagedPiVersion
+    $legacyVer = Get-LegacyPiVersion
+    if ($managedVer -and $legacyVer) {
+        Write-Note 'убираю лишнюю npm-копию pi (она затенена управляемой установкой)'
+        & npm uninstall -g '@earendil-works/pi-coding-agent' 2>$null | Out-Null
+        if (Get-LegacyPiVersion) {
+            Write-Warn2 'npm-копия осталась: удалите вручную (npm uninstall -g @earendil-works/pi-coding-agent)'
+        }
+        else { Write-Ok 'npm-копия удалена' }
     }
 }
 
@@ -157,15 +397,15 @@ if ($DryRun) {
         else      { Write-Dry 'скопировать payload/extensions/computer-use.ts в ~/.pi/agent/extensions/' }
     }
     Write-Step 5 'Инструменты сборки'
-    Write-Dry 'скопировать pi-ru-commands.mjs, pi-ru-ui.mjs, ru-ui.json, pi-self-update.ps1, check-integrity.mjs, win-uia.ps1, win-uia-hotkey.ps1 и win-uia-selftest.ps1 в ~/.pi/agent/scripts/'
+    Write-Dry 'скопировать pi-layout.mjs, pi-ru-commands.mjs, pi-ru-ui.mjs, ru-ui.json, pi-overlay-sync.mjs, pi-self-update.ps1, check-integrity.mjs, skills-lazy.mjs и win-uia*.ps1 в ~/.pi/agent/scripts/'
     if (-not $NoComputerUse -and $env:OS -eq 'Windows_NT') {
         Write-Dry 'скопировать навык computer-use в ~/.pi/agent/skills/computer-use/'
     }
     Write-Step 6 'Конфигурация'
     if ($src) { Write-Dry ("node " + (Join-Path $src 'payload\scripts\pi-configure.mjs') + " --templates " + (Join-Path $src 'payload\config')) }
     else      { Write-Dry 'node payload/scripts/pi-configure.mjs --templates payload/config' }
-    Write-Step 7 'Русский интерфейс'
-    Write-Dry 'node ~/.pi/agent/scripts/pi-ru-commands.mjs && node ~/.pi/agent/scripts/pi-ru-ui.mjs'
+    Write-Step 7 'Русский интерфейс и надстройка'
+    Write-Dry 'node ~/.pi/agent/scripts/pi-overlay-sync.mjs --force (меню и интерфейс поверх активного pi)'
     Write-Step 8 'Копирование пути в меню Проводника'
     if ($src) { Write-Dry ("powershell -File " + (Join-Path $src 'payload\extras\copy-path\install-copy-path.ps1')) }
     else      { Write-Dry 'install-copy-path.ps1 из архива GitHub' }
@@ -266,9 +506,11 @@ if (Test-Path $legacyToolsDir) {
 }
 
 foreach ($item in @(
+    @{ Name = 'pi-layout.mjs'; Src = 'payload\scripts\pi-layout.mjs' },
     @{ Name = 'pi-ru-commands.mjs'; Src = 'payload\scripts\pi-ru-commands.mjs' },
     @{ Name = 'pi-ru-ui.mjs'; Src = 'payload\scripts\pi-ru-ui.mjs' },
     @{ Name = 'ru-ui.json'; Src = 'payload\scripts\ru-ui.json' },
+    @{ Name = 'pi-overlay-sync.mjs'; Src = 'payload\scripts\pi-overlay-sync.mjs' },
     @{ Name = 'pi-self-update.ps1'; Src = 'payload\scripts\pi-self-update.ps1' },
     @{ Name = 'check-integrity.mjs'; Src = 'payload\scripts\check-integrity.mjs' },
     @{ Name = 'skills-lazy.mjs'; Src = 'payload\scripts\skills-lazy.mjs' },
@@ -338,27 +580,39 @@ if ($NoModels) { $confArgs += '--no-models' }
 & node @confArgs
 if ($LASTEXITCODE -ne 0) { Write-Warn2 'настройка конфигурации завершилась с ошибкой' }
 
-# --- 7. Русский интерфейс --------------------------------------------------
-Write-Step 7 'Русский интерфейс'
-$dstTool = Join-Path $scriptsDir 'pi-ru-commands.mjs'
-& node $dstTool
-if ($LASTEXITCODE -ne 0) {
-    Write-Warn2 'русификация меню не применилась — меню останется английским'
-    Write-Note "запустите вручную: node $dstTool"
-} else {
-    Write-Ok 'меню по / переведено'
-}
-$dstUi = Join-Path $scriptsDir 'pi-ru-ui.mjs'
-if (Test-Path $dstUi) {
-    & node $dstUi
+# --- 7. Слой 1: надстройка поверх официального pi --------------------------
+# Перевод (меню и интерфейс) применяется к АКТИВНОМУ экземпляру pi — управляемой
+# установке или npm-пакету — и запоминается в overlay-state.json, чтобы /build и
+# старт pi знали, накатана ли надстройка.
+Write-Step 7 'Русский интерфейс и надстройка'
+$overlayTool = Join-Path $scriptsDir 'pi-overlay-sync.mjs'
+if (Test-Path $overlayTool) {
+    & node $overlayTool --force
     if ($LASTEXITCODE -ne 0) {
-        Write-Warn2 'русификация интерфейса не применилась — подписи останутся английскими'
-        Write-Note "запустите вручную: node $dstUi"
-    } else {
-        Write-Ok 'интерфейс переведён, в шапке — версия сборки'
+        Write-Warn2 'надстройка не накаталась — меню и интерфейс останутся английскими'
+        Write-Note ("проверьте вручную: node """ + $overlayTool + """")
     }
 } else {
-    Write-Warn2 'не найден pi-ru-ui.mjs — интерфейс останется английским'
+    $dstTool = Join-Path $scriptsDir 'pi-ru-commands.mjs'
+    & node $dstTool
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn2 'русификация меню не применилась — меню останется английским'
+        Write-Note "запустите вручную: node $dstTool"
+    } else {
+        Write-Ok 'меню по / переведено'
+    }
+    $dstUi = Join-Path $scriptsDir 'pi-ru-ui.mjs'
+    if (Test-Path $dstUi) {
+        & node $dstUi
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warn2 'русификация интерфейса не применилась — подписи останутся английскими'
+            Write-Note "запустите вручную: node $dstUi"
+        } else {
+            Write-Ok 'интерфейс переведён, в шапке — версия сборки'
+        }
+    } else {
+        Write-Warn2 'не найден pi-ru-ui.mjs — интерфейс останется английским'
+    }
 }
 
 # --- 8. Копирование пути в контекстное меню --------------------------------
@@ -407,15 +661,20 @@ if (-not (Test-Path $modelsFile)) {
 
 # --- 10. Проверка ----------------------------------------------------------
 Write-Step 10 'Проверка'
+$managedNow = Get-ManagedPiVersion
+$legacyNow = Get-LegacyPiVersion
+if ($managedNow) { Write-Ok ('официальный pi ' + $managedNow + ' — управляемая установка') }
+elseif ($legacyNow) { Write-Ok ('официальный pi ' + $legacyNow + ' — глобальный npm-пакет') }
+else { Write-Warn2 'pi не найден — откройте новый терминал или повторите установку' }
 try {
     $finalVersion = ((& pi --version) 2>$null | Out-String).Trim()
-    if ($finalVersion) { Write-Ok "pi $finalVersion" } else { Write-Warn2 'pi не отвечает на --version' }
+    if ($finalVersion) { Write-Ok "pi отвечает: $finalVersion" } else { Write-Warn2 'pi не отвечает на --version' }
 } catch {
     Write-Warn2 'не удалось запустить pi — откройте новый терминал'
 }
 
-# Целостность пакета: npm пишет файлы пофайлово и при обрыве оставляет бандл
-# со ссылкой на недописанный чанк ("Cannot find module ./runtime-...js").
+# Целостность активного пакета pi: обновление пишет файлы пофайлово и при обрыве
+# оставляет бандл со ссылкой на недописанный чанк ("Cannot find module ./runtime-...js").
 $integrity = Join-Path $scriptsDir 'check-integrity.mjs'
 if (Test-Path $integrity) { & node $integrity }
 
@@ -423,7 +682,9 @@ Write-Host ''
 Write-Host '  Готово!' -ForegroundColor Green
 Write-Host '  Запустите: pi' -ForegroundColor White
 Write-Host '  В pi нажмите "/" — меню на русском.' -ForegroundColor DarkGray
-Write-Host '  Обновление: pi update  (или pi update --force)' -ForegroundColor DarkGray
+Write-Host '  Обновление pi: pi update — официальный pi обновляется сам, наша надстройка' -ForegroundColor DarkGray
+Write-Host '  накатывается поверх автоматически (при старте pi).' -ForegroundColor DarkGray
+Write-Host '  Обновление сборки: /build update внутри pi.' -ForegroundColor DarkGray
 if (-not $NoCopyPath -and $env:OS -eq 'Windows_NT') {
     Write-Host '  ПКМ по файлу — "Скопировать полный путь" и "Скопировать относительный путь".' -ForegroundColor DarkGray
 }

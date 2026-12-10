@@ -1,13 +1,14 @@
 # Pi Pharnes DaVinci
 
 Русская сборка [pi](https://github.com/earendil-works/pi) — минималистичного AI-агента для терминала.
-Ставится одной командой: **pi + веб-поиск + Context7 + управление компьютером + русское меню
-слэш-команд + `pi update` + копирование пути в меню Проводника**.
+Ставится одной командой и состоит из двух слоёв: **официальный pi** (его ставит и обновляет
+сам pi.dev) и **наша надстройка** поверх него — веб-поиск, браузер через CDP, Context7,
+управление компьютером, русское меню и интерфейс, `/build` и копирование пути в меню Проводника.
 
 > pi — это harness: маленькое ядро (read / bash / edit / write) и всё остальное расширениями.
 > Эта сборка добавляет то, чего в нём нет «из коробки»: доступ в интернет, актуальную документацию
-> библиотек, управление окнами и программами, русский интерфейс меню и обновление, которое
-> не сбрасывает перевод.
+> библиотек, управление окнами и программами, русский интерфейс. Обновления разделены:
+> `pi update` обновляет сам pi, `/build update` — надстройку, и одно не ломает другое.
 
 ---
 
@@ -22,13 +23,15 @@
 | `payload/scripts/win-uia-hotkey.ps1` | Перехват управления у агента по `Ctrl+Alt+Shift+Backspace` |
 | `payload/scripts/win-uia-selftest.ps1` | Самопроверка управления компьютером на Калькуляторе |
 | `payload/skills/computer-use/SKILL.md` | Навык pi: рецепты по приложениям, разбор ошибок, ограничения — загружается по необходимости |
+| `payload/scripts/pi-layout.mjs` | Определяет активный экземпляр pi: управляемая установка `~/.pi/agent/install/releases/<версия>` или глобальный npm-пакет |
 | `payload/scripts/pi-ru-commands.mjs` | Перевод меню по `/` на русский: 24 встроенные команды + `mcp` и `llama` |
+| `payload/scripts/pi-overlay-sync.mjs` | Накатывает надстройку (меню и интерфейс) поверх активного pi и запоминает это в `overlay-state.json` |
 | `payload/extensions/ui-pro/` | Оформление интерфейса: сообщения как в просмотрщике `.md`, полоса контекста в строке состояния, «бегущее» имя модели, пока она работает |
 | `tests/ui-pro/` | Проверки оформления: 11 на арифметику и 12 на живом `pi-tui` (рамка кода, список, полоса, анимация) |
 | `payload/scripts/pi-ru-ui.mjs` + `ru-ui.json` | Перевод всего интерфейса: стартовый экран, подсказки клавиш, диалоги, статусы, справка `pi --help`; в шапке — версия этой сборки |
-| `payload/scripts/pi-configure.mjs` | Идемпотентная настройка: `selfUpdateCommand`, MCP `context7`, `system-prompt.md`, `AGENTS.md` |
-| `payload/scripts/pi-self-update.ps1` / `.sh` | То, что запускает `pi update`: ставит новую версию, заново переводит меню, обновляет веб-поиск и пункты меню Проводника |
-| `payload/scripts/check-integrity.mjs` | Проверка целостности пакета pi: все относительные импорты бандла разрешаются |
+| `payload/scripts/pi-configure.mjs` | Идемпотентная настройка: `selfUpdateCommand` (только для npm-установки), MCP `context7`, `system-prompt.md`, `AGENTS.md`, `models.json` |
+| `payload/scripts/pi-self-update.ps1` / `.sh` | Обновление сборки: свои скрипты, перевод, расширения, пункты меню Проводника. Официальный pi не подменяет |
+| `payload/scripts/check-integrity.mjs` | Проверка целостности активного пакета pi: все относительные импорты бандла разрешаются |
 | `payload/scripts/skills-lazy.mjs` | Раскладка навыков: базовые всегда в контексте, остальные — по индексу или командой `/skill:<имя>` |
 | `tests/browser-cdp/` | Локальный стенд и 21 интеграционный тест браузерных инструментов на реальном Chrome |
 | `payload/extras/copy-path/` | Два пункта в меню файлов Проводника: полный и относительный путь (Windows) |
@@ -72,20 +75,64 @@ pi
 
 ---
 
+## Как устроена установка: два слоя
+
+С версии pi 1.9 официальный установщик ставит pi «управляемо» — не в глобальный
+npm, а в отдельные релизы внутри домашнего каталога:
+
+```
+~/.pi/agent/install/managed-install.json     маркер управляемой установки
+~/.pi/agent/install/current-version          какой релиз сейчас активен
+~/.pi/agent/install/releases/<версия>/       сам релиз pi
+~/.pi/agent/bin/pi[.cmd|.ps1]                команда pi (её и запускает PATH)
+```
+
+Именно из-за этого сборка и сломалась после обновления pi: установщик по-прежнему
+ставил свой pi через `npm install -g`, перевод уходил в эту лишнюю копию, а
+запускался pi из `~/.pi/agent/bin` — с английским интерфейсом. Теперь установка
+разделена на слои, и каждый слой обновляется своим механизмом:
+
+| Слой | Что входит | Где лежит | Чем обновляется |
+|---|---|---|---|
+| **0 — официальный pi** | сам pi | `~/.pi/agent/install/releases/<версия>` | `pi update` (собственный механизм pi) |
+| **1 — наша надстройка** | русский интерфейс и меню, `websearch.ts`, `browser-cdp.ts`, `computer-use.ts`, `ui-pro`, `build-info.ts`, скрипты, Context7, модели | `~/.pi/agent/…` + перевод внутри пакета pi | `/build update` или повторный запуск установщика |
+
+Правила, которые из этого следуют:
+
+- установщик **никогда** не ставит `npm install -g` поверх управляемой установки;
+  если pi ещё стоит по-старому (npm), официальный установщик сам переводит его на
+  управляемую установку и удаляет npm-копию;
+- для управляемой установки **не прописывается** `selfUpdateCommand`: иначе pi
+  перестаёт обновлять себя сам, а `pi update` начинает ставить лишнюю копию;
+- перевод живёт внутри пакета pi, поэтому после его обновления перевод накатывается
+  заново — автоматически, при следующем старте pi.
+
+---
+
 ## Что делает установщик
 
 1. **Проверяет Node.js** (нужен 22.19 или новее).
-2. **Ставит pi** глобально: `npm install -g @earendil-works/pi-coding-agent`. Если pi уже стоит — пропускает шаг (переустановка: `-Force` / `--force`).
-3. **Копирует расширения** в `~/.pi/agent/extensions/`: веб-поиск и управление компьютером
+2. **Слой 0 — официальный pi.** Если pi нет или он остался npm-установкой, запускается
+   официальный установщик `https://pi.dev/install.ps1` (неинтерактивно, действие по
+   умолчанию: `install` / `migrate` / `reinstall`). Если управляемая установка уже есть,
+   версия сверяется с pi.dev: обновление запускается только когда вышла новая версия
+   (или с `-Force`). Лишняя npm-копия pi, если она осталась от прежних версий сборки,
+   удаляется.
+3. **Копирует расширения** в `~/.pi/agent/extensions/`: веб-поиск, браузер через CDP,
+   версию сборки (`/build`), оформление `ui-pro` и управление компьютером
    (только Windows). Старый файл, если отличался, сохраняется рядом с суффиксом `.bak-<дата>`.
-4. **Копирует скрипты** в `~/.pi/agent/scripts/`: русификацию, самообновление и движок
-   управления компьютером (`tools/` больше не используется — см. ниже).
+4. **Копирует скрипты** в `~/.pi/agent/scripts/`: определение раскладки pi
+   (`pi-layout.mjs`), русификацию меню и интерфейса, надстройку (`pi-overlay-sync.mjs`),
+   самообновление, проверку целостности, раскладку навыков и движок управления
+   компьютером (`tools/` больше не используется — см. ниже).
 5. **Настраивает конфиги** через `pi-configure.mjs`:
    - добавляет MCP-сервер `context7` в `mcp.json` (если его там ещё нет);
    - создаёт `system-prompt.md` и `AGENTS.md`, если их нет — существующие **не трогает**;
-   - прописывает `selfUpdateCommand` в `settings.json`, чтобы `pi update` возвращал перевод.
-6. **Применяет русификацию** — запускает `pi-ru-commands.mjs` (меню по `/`) и
-   `pi-ru-ui.mjs` (стартовый экран, подсказки, диалоги, справка, версия сборки в шапке).
+   - `selfUpdateCommand`: для управляемой установки **убирает** (pi обновляется сам),
+     для npm-установки **прописывает** наш `pi-self-update`.
+6. **Слой 1 — накатывает надстройку**: переводит меню по `/` и весь интерфейс у
+   **активного** pi (управляемого или npm — что нашлось) и запоминает это в
+   `~/.pi/agent/overlay-state.json`, чтобы `/build` и старт pi знали, накатана ли надстройка.
 7. **Добавляет пункты «Скопировать полный путь» / «Скопировать относительный путь»** в контекстное меню
    файлов Проводника (только Windows, только `HKCU` — без прав администратора). Подробнее — ниже.
 8. **Ничего не перезаписывает без нужды**: ваши `settings.json`, `models.json`, `auth.json`, `AGENTS.md` и сессии не трогаются.
@@ -104,35 +151,75 @@ bash install.sh --dry-run
 
 | Флаг (Windows / Unix) | Что делает |
 |---|---|
-| `-SkipPi` / `--skip-pi` | не ставить pi, только расширения и конфиги |
+| `-SkipPi` / `--skip-pi` | не трогать официальный pi, только расширения и конфиги |
 | `-NoConfig` / `--no-config` | не трогать `mcp.json`, `system-prompt.md`, `AGENTS.md` |
-| `-NoHook` / `--no-hook` | не прописывать `selfUpdateCommand` |
+| `-NoHook` / `--no-hook` | не трогать настройку `selfUpdateCommand` в `settings.json` |
 | `-NoCopyPath` | не добавлять пункты меню Проводника (только Windows) |
 | `-NoComputerUse` | не устанавливать управление компьютером (только Windows; на Linux шаг пропускается сам) |
 | `-NoModels` | не создавать `models.json` из шаблона |
-| `-Force` / `--force` | переустановить pi и перезаписать расширение |
+| `-Force` / `--force` | переустановить официальный pi заново и перезаписать расширения без бэкапа |
+
+---
+
+## Если после обновления официального pi сборка «не ставится»
+
+Симптомы: установщик вроде бы отработал, но интерфейс английский, `/build` не появился,
+`pi update` пишет про обновление, а версия не меняется.
+
+Причина: до версии 2.7.0 сборка ставила pi через `npm install -g` и правила **только** эту
+npm-копию. С pi 1.9 официальный установщик кладёт pi в `~/.pi/agent/install/releases/<версия>`,
+и запускается именно он. В итоге в системе оказывались две копии: рабочая официальная
+(английская) и «наша» npm-копия, которую никто не запускал; `selfUpdateCommand` при этом
+отключал штатное обновление pi.
+
+Проверить, что видит сборка:
+
+```powershell
+node "$env:USERPROFILE\.pi\agent\scripts\pi-overlay-sync.mjs"     # активный pi + состояние надстройки
+Get-Content "$env:USERPROFILE\.pi\agent\overlay-state.json"
+Get-Content "$env:USERPROFILE\.pi\agent\install\current-version"   # версия официальной установки
+```
+
+Лечение — установить сборку заново (она сама уберёт лишнюю npm-копию и накатит перевод
+на активный pi):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "iwr -useb https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.ps1 -OutFile $env:TEMP\pi-setup.ps1; & $env:TEMP\pi-setup.ps1"
+```
 
 ---
 
 ## Если при старте: `Error: MCP failed to load: Cannot find module .../runtime-XXXX.js`
 
-Это не сбой pi и не сбой сборки — это след обновления: `npm install -g` пишет пакет **пофайлово** (около 120 пакетов, несколько минут),
-и если в этот момент запустить pi, он подхватывает бандл, который ссылается на ещё не записанный чанк.
+Это не сбой pi и не сбой сборки — это след незавершённой установки: пакет пишется
+**пофайлово** (управляемая установка — `npm ci` в отдельный каталог, npm-установка —
+прямо в `node_modules`), и если в этот момент запустить pi, он подхватывает бандл,
+который ссылается на ещё не записанный чанк.
 
-Лечение: дождаться окончания `pi update` и **перезапустить pi**. Если ошибка осталась — пакет действительно неполный:
+Лечение: дождаться окончания обновления и **перезапустить pi**. Если ошибка осталась —
+пакет действительно неполный. Сначала посмотрите, что именно сломано:
 
 ```powershell
 node "$env:USERPROFILE\.pi\agent\scripts\check-integrity.mjs"      # покажет, каких файлов нет
-npm install -g @earendil-works/pi-coding-agent@latest --force       # переустановить
-node "$env:USERPROFILE\.pi\agent\scripts\pi-ru-commands.mjs"      # вернуть русское меню
 ```
 
 ```bash
 node ~/.pi/agent/scripts/check-integrity.mjs
-npm install -g @earendil-works/pi-coding-agent@latest --force && node ~/.pi/agent/scripts/pi-ru-commands.mjs && node ~/.pi/agent/scripts/pi-ru-ui.mjs
 ```
 
-Начиная с этой версии `pi update` сам вызывает `check-integrity.mjs` после установки и при необходимости переустанавливает пакет.
+Дальше — по раскладке (её покажет тот же скрипт):
+
+- **управляемая установка** (`~/.pi/agent/install/releases/<версия>`) — переустановить
+  официальным установщиком, он ставит релиз заново:
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File install.ps1 -Force
+  ```
+
+- **npm-установка** — `npm install -g @earendil-works/pi-coding-agent@latest --force`.
+
+После лечения вернуть перевод: `node ~/.pi/agent/scripts/pi-overlay-sync.mjs --force`
+(накатывает и меню, и интерфейс).
 
 ---
 
@@ -171,35 +258,51 @@ Remove-Item "$a\tools" -Recurse -Force -ErrorAction SilentlyContinue
 
 ---
 
-## Обновление: `pi update`
+## Обновление: `pi update` и `/build update`
 
-В pi уже есть встроенная команда обновления. В этой сборке она настроена так, что **не сбрасывает перевод меню**:
+Слои обновляются разными командами — так они и не ломают друг друга.
+
+| Что обновить | Команда | Что происходит |
+|---|---|---|
+| официальный pi (слой 0) | `pi update` | pi сам скачивает новый релиз с pi.dev и атомарно активирует его |
+| нашу надстройку (слой 1) | `/build update` внутри pi | обновляет перевод, расширения, скрипты и пункты меню Проводника |
+| всё сразу | повторный запуск установщика | сверяет официальный pi с pi.dev, затем накатывает надстройку |
+
+### Слой 0: `pi update`
 
 ```bash
-pi update            # обновить pi, если вышла новая версия
-pi update --force    # переустановить текущую версию (подтянуть свежую русификацию и websearch)
-pi update --all      # pi + все установленные пакеты расширений
+pi update            # обновить официальный pi, если вышла новая версия
+pi update --all      # pi + установленные пакеты расширений
 pi update --models   # обновить каталоги моделей
 ```
 
-Как это работает: в `~/.pi/agent/settings.json` лежит
+Для **управляемой установки** (pi 1.9+, `~/.pi/agent/install`) сборка больше **не**
+прописывает `selfUpdateCommand`: pi обновляет себя своим механизмом. Если бы наш
+скрипт остался в `settings.json`, pi перестал бы обновлять себя и вместо этого
+запускал `npm install -g` — рядом появлялась бы лишняя npm-копия, перевод уходил
+бы в неё, а интерфейс оставался английским. `pi update --force` для управляемой
+установки не поддерживается — так считает сам pi; переустановить можно
+установщиком с `-Force`.
 
-```json
-"selfUpdateCommand": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-  "C:\\Users\\<вы>\\.pi\\agent\\scripts\\pi-self-update.ps1", "{installSpec}", "{version}"]
+После обновления новый релиз pi приходит без перевода. Это лечится само: при
+следующем старте pi расширение `build-info.ts` видит, что версия pi не совпадает
+с той, для которой перевод уже применён, и запускает `pi-overlay-sync.mjs`
+(меню + интерфейс). Один раз показывается сообщение — перевод применится к
+следующему запуску.
+
+Для **старой npm-установки** поведение прежнее: в `settings.json` прописан
+`selfUpdateCommand` → `pi-self-update.ps1` (или `.sh`), который ставит новую версию
+и заново применяет перевод.
+
+### Слой 1: `/build update`
+
+Обновить **только надстройку**, без переустановки pi (быстро, без npm):
+
+```
+/build update
 ```
 
-Когда pi видит новую версию, он вызывает этот скрипт вместо обычного `npm install`. Скрипт:
-
-1. ставит новую версию (`npm install -g {installSpec}`);
-2. заново применяет перевод: меню (`pi-ru-commands.mjs`) и интерфейс (`pi-ru-ui.mjs`);
-3. обновляет `websearch.ts` из этого репозитория (если файл изменился).
-4. проверяет целостность пакета (`check-integrity.mjs`): npm пишет файлы пофайлово, и оборванная установка оставляет бандл со ссылкой на недописанный чанк; если так — установка повторяется;
-5. обновляет пункты «Скопировать полный/относительный путь» из этого репозитория (Windows).
-
-На Linux/macOS в `selfUpdateCommand` прописывается `bash` и `pi-self-update.sh`.
-
-Обновить **только перевод и расширение**, без переустановки pi (быстро, без npm):
+То же самое из терминала:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.pi\agent\scripts\pi-self-update.ps1" -SkipNpm
@@ -209,10 +312,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.pi\agent\
 bash ~/.pi/agent/scripts/pi-self-update.sh --skip-npm
 ```
 
-Перезапустите pi после обновления. Если перевод всё же слетел (например, pi обновили вручную через `npm`):
+### Если перевод всё же слетел
+
+Накатить надстройку на активный pi вручную (одна команда, идемпотентно):
 
 ```powershell
-node "$env:USERPROFILE\.pi\agent\scripts\pi-ru-commands.mjs"
+node "$env:USERPROFILE\.pi\agent\scripts\pi-overlay-sync.mjs" --force
+```
+
+```bash
+node ~/.pi/agent/scripts/pi-overlay-sync.mjs --force
+```
+
+Проверить, какой экземпляр pi считается активным и что с переводом:
+
+```powershell
+node "$env:USERPROFILE\.pi\agent\scripts\pi-overlay-sync.mjs"          # состояние
+node "$env:USERPROFILE\.pi\agent\scripts\check-integrity.mjs"          # целостность пакета
+Get-Content "$env:USERPROFILE\.pi\agent\overlay-state.json"            # где и когда накатано
 ```
 
 ---
@@ -229,19 +346,21 @@ upstream-пакета — по нему `pi update` и npm сверяют уст
 
 | Что сделать | Команда |
 |---|---|
-| Узнать версию сборки и проверить обновление | `/build` |
+| Узнать версию сборки, версию pi и состояние надстройки | `/build` |
 | Обновить сборку, не трогая pi | `/build update` |
-| Обновить всё сразу (pi + сборка) | `pi update --force` |
+| Обновить официальный pi | `pi update` |
 | Обновить сборку из терминала | `powershell -File "$env:USERPROFILE\.pi\agent\scripts\pi-self-update.ps1" -BuildOnly` |
+| Обновить оба слоя сразу | повторный запуск установщика |
 
-Почему `/build update` нужен отдельно: pi вызывает настроенный сценарий обновления
-только вместе с обновлением самого pi. Пока pi свежий, обычный `pi update` не делает
-ничего — именно поэтому изменения сборки раньше не приезжали.
+Почему `/build update` нужен отдельно: официальный pi обновляется своим механизмом
+(`pi update`), а наша надстройка — своим. `/build` заодно показывает, какой экземпляр
+pi активен (управляемая установка или npm) и накатана ли на него надстройка.
 
-Как устроено: установщик записывает версию в `~/.pi/agent/build-version.json`;
-`/build` сверяет её с репозиторием через API GitHub (raw-ссылки кешируются на
+Как устроено: установщик записывает версию сборки в `~/.pi/agent/build-version.json`,
+а факт наката надстройки — в `~/.pi/agent/overlay-state.json`;
+`/build` сверяет версию с репозиторием через API GitHub (raw-ссылки кешируются на
 5 минут, API — нет); `/build update` запускает `pi-self-update.ps1 -BuildOnly`,
-который скачивает изменившиеся файлы и записывает новую версию.
+который скачивает изменившиеся файлы, заново накатывает надстройку и записывает новую версию.
 
 Версия не может откатиться: если GitHub отдал закешированное старое состояние,
 обновление сообщит об этом и ничего не изменит.
@@ -325,8 +444,9 @@ node ~/.pi/agent/scripts/skills-lazy.mjs --restore   # вернуть как б�
 | Справка `pi --help` | CLI pi |
 
 Таблица переводов — `payload/scripts/ru-ui.json` (пары «английский литерал → русский»,
-около 490 строк). Скрипт `pi-ru-ui.mjs` применяет её к собранному бандлу
-`~/.pi/agent/../node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/*.js`.
+около 490 строк). Скрипт `pi-ru-ui.mjs` сам находит **активный** пакет pi — управляемую
+установку (`~/.pi/agent/install/releases/<версия>`) или глобальный npm-пакет — и правит
+его `dist/bundle/chunks/*.js`.
 
 Почему это безопасно:
 
@@ -360,7 +480,9 @@ node "$env:USERPROFILE\.pi\agent\scripts\pi-ru-ui.mjs" --restore # вернут�
   scoped-models   Модели для перебора по Ctrl+P: включить/отключить
 ```
 
-Скрипт идемпотентный: повторный запуск ничего не портит.
+Скрипт идемпотентный: повторный запуск ничего не портит. Как и перевод интерфейса,
+он применяется к **активному** экземпляру pi; после обновления pi его накатывает
+`pi-overlay-sync.mjs` — автоматически при старте pi.
 
 ```powershell
 node "$env:USERPROFILE\.pi\agent\scripts\pi-ru-commands.mjs"           # применить
@@ -761,7 +883,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -NoModels
 
 - Node.js **22.19+**
 - Windows 10/11, Linux или macOS
-- Интернет для установки (npm), работы веб-поиска и Context7
+- Интернет для установки (pi.dev и npm), работы веб-поиска и Context7
 - Пункты меню Проводника — только Windows (нужен `wscript.exe`, он есть в системе)
 - Управление компьютером — только Windows 10/11 (нужен PowerShell и UI Automation, оба есть в системе)
 
@@ -770,8 +892,12 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -NoModels
 ## English
 
 Russian build of [pi](https://github.com/earendil-works/pi): adds keyless `web_search` / `web_fetch`
-(DuckDuckGo/Bing with `r.jina.ai` fallback), Context7 MCP, Russian slash-command menu, and a
-`pi update` hook that re-applies the translation after every upgrade.
+(DuckDuckGo/Bing with `r.jina.ai` fallback), a CDP `browser_*` extension, Context7 MCP, Russian
+menu and full UI translation, and UI polish (`ui-pro`).
+
+Installation has two layers: the official pi (installed and updated by pi.dev) and this overlay
+on top. `pi update` updates pi itself, `/build update` updates the overlay, and the translation
+is re-applied automatically on the next start after a pi upgrade.
 
 On Windows it also adds **computer use** (`computer_*` tools): the agent lists open windows,
 reads UI Automation elements, clicks by element id, types text and takes screenshots —
@@ -785,7 +911,7 @@ powershell -ExecutionPolicy Bypass -c "iwr -useb https://raw.githubusercontent.c
 curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.sh | bash
 ```
 
-Then run `pi` and press `/`. To update: `pi update`.
+Then run `pi` and press `/`. To update pi: `pi update`; to update the overlay: `/build update`.
 
 ---
 
