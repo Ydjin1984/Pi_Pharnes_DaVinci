@@ -6,6 +6,22 @@
 
 Правила повышения версии — в [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## 2.7.7 — 2026-12-10
+
+- **Тесты ui-pro снова проверяют живой pi.** `tests/ui-pro/run.mjs` искал пакет
+  только в глобальном npm, поэтому на управляемой установке (pi 1.9+,
+  `~/.pi/agent/install/releases/<версия>`) 12 интеграционных проверок молча
+  пропускались. Теперь поиск идёт через `detectLayout()` из `pi-layout.mjs`,
+  а `@earendil-works/pi-tui` разрешается обычным механизмом Node от
+  `package.json` pi (в управляемой установке он лежит рядом с пакетом, а не
+  внутри него). Итог: 23 проверки вместо 11.
+- **CI на двух платформах.** Новый workflow `.github/workflows/ci.yml` гоняет
+  проверки на `ubuntu-latest` и `windows-latest`: версия/CHANGELOG/BOM,
+  синтаксис Node-скриптов, тесты ui-pro, `install.ps1 -DryRun` под Windows
+  PowerShell 5.1 и `install.sh --dry-run` под bash. Так каждое обновление
+  проверяется сразу под Windows и Linux.
+- Версия 2.7.7.
+
 ## 2.7.6 — 2026-12-10
 
 - **Подсказка про «старый Node в терминале».** Частая ситуация: Node обновили

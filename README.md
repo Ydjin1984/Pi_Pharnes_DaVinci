@@ -956,6 +956,10 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -NoModels
   (или NodeSource/`winget`), затем повторить установку.
 - Windows 10/11, Linux или macOS
 - Интернет для установки (pi.dev и npm), работы веб-поиска и Context7
+
+Проверки гоняются на обеих платформах автоматически: `.github/workflows/ci.yml`
+запускает тесты, `install.ps1 -DryRun` и `install.sh --dry-run` на
+`windows-latest` и `ubuntu-latest` при каждом пуше в `main`.
 - Пункты меню Проводника — только Windows (нужен `wscript.exe`, он есть в системе)
 - Управление компьютером — только Windows 10/11 (нужен PowerShell и UI Automation, оба есть в системе)
 

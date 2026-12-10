@@ -1,0 +1,60 @@
+name: ci
+
+# Проверяем сборку сразу на двух платформах: Windows (PowerShell-установщик,
+# BOM в .ps1, пути %APPDATA%) и Linux (bash-установщик, ~/.local/share, PATH).
+# Так «обновление под две версии» проверяется автоматически, а не на глазок.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Версия сборки, CHANGELOG и BOM в .ps1
+        run: node payload/scripts/check-version.mjs
+
+      - name: Синтаксис Node-скриптов
+        shell: bash
+        run: |
+          set -e
+          for f in $(find payload/scripts tests -name '*.mjs'); do
+            node --check "$f"
+          done
+
+      - name: Тесты ui-pro
+        run: node tests/ui-pro/run.mjs
+
+      - name: Тесты браузера (без Chrome — только загрузка модулей)
+        run: node --check tests/browser-cdp/run.mjs
+
+      - name: Установщик: dry-run (Windows, Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -DryRun
+
+      - name: Установщик: dry-run (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash install.sh --dry-run
+
+      - name: Синтаксис bash-скриптов
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          bash -n install.sh
+          bash -n payload/scripts/pi-self-update.sh

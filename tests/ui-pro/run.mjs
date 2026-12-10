@@ -14,9 +14,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { detectLayout } from "../../payload/scripts/pi-layout.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
@@ -38,19 +39,16 @@ function check(name, fn) {
 }
 
 function findPiPackageDir() {
-  const candidates = [];
-  if (process.env.PI_PACKAGE_DIR) candidates.push(process.env.PI_PACKAGE_DIR);
-  if (process.env.APPDATA) candidates.push(path.join(process.env.APPDATA, "npm", "node_modules", PACKAGE_NAME));
-  if (process.env.HOME) candidates.push(path.join(process.env.HOME, ".npm-global", "lib", "node_modules", PACKAGE_NAME));
-  for (const candidate of candidates) {
-    if (candidate && fs.existsSync(path.join(candidate, "package.json"))) return candidate;
+  // Активный экземпляр pi определяет тот же модуль, что и установщик:
+  // управляемая установка (releases/<версия>) или глобальный npm-пакет.
+  // Иначе тесты пропускались бы, хотя pi установлен (это и было багом).
+  const layout = detectLayout();
+  if (layout && layout.pkgDir && fs.existsSync(path.join(layout.pkgDir, "package.json"))) {
+    return layout.pkgDir;
   }
-  try {
-    const root = execSync("npm root -g", { encoding: "utf8" }).trim();
-    const candidate = path.join(root, PACKAGE_NAME);
-    if (fs.existsSync(path.join(candidate, "package.json"))) return candidate;
-  } catch {
-    // npm может отсутствовать — интеграционные проверки просто пропустим
+  if (process.env.PI_PACKAGE_DIR) {
+    const candidate = process.env.PI_PACKAGE_DIR;
+    if (candidate && fs.existsSync(path.join(candidate, "package.json"))) return candidate;
   }
   return null;
 }
@@ -156,9 +154,18 @@ if (!piDir) {
   console.log("");
   console.log("pi не найден — проверки настоящего вывода пропущены");
 } else {
-  const tuiEntry = path.join(piDir, "node_modules", "@earendil-works", "pi-tui", "dist", "index.js");
-  const tui = fs.existsSync(tuiEntry) ? await import(pathToFileURL(tuiEntry).href) : null;
+  // pi-tui лежит рядом с пакетом pi (управляемая установка — в
+  // releases/<версия>/node_modules, npm — там же, где @earendil-works),
+  // поэтому ищем через обычное разрешение модулей от package.json pi.
   const localRequire = createRequire(path.join(piDir, "package.json"));
+  let tuiEntry = "";
+  try {
+    tuiEntry = localRequire.resolve("@earendil-works/pi-tui");
+  } catch {
+    const fallback = path.join(piDir, "node_modules", "@earendil-works", "pi-tui", "dist", "index.js");
+    if (fs.existsSync(fallback)) tuiEntry = fallback;
+  }
+  const tui = tuiEntry && fs.existsSync(tuiEntry) ? await import(pathToFileURL(tuiEntry).href) : null;
 
   if (!tui) {
     console.log("");
