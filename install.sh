@@ -127,11 +127,15 @@ NODE_MINOR="${NODE_VERSION#v}"; NODE_MINOR="${NODE_MINOR#*.}"; NODE_MINOR="${NOD
 if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 19 ]; }; then
   warn "Node.js $NODE_VERSION старее 22.19 — на нём pi 1.9 не работает."
   note "Останавливаюсь: иначе получится старый pi, который наша сборка не переводит."
-  note "Обновите Node (глобальные пакеты перенесутся):"
-  note '  nvm install 22 --reinstall-packages-from="$(nvm current)" && nvm use 22 && nvm alias default 22'
+  note "Обновите Node:"
+  note '  nvm install 22 && nvm use 22 && nvm alias default 22'
   note "или системно:"
   note '  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs'
-  note "и запустите установщик снова."
+  note "Затем переключите СВОЙ терминал на Node 22 и запустите установщик снова:"
+  note '  nvm use 22 && node -v'
+  note "Важно: nvm use внутри отдельного скрипта (bash -s, bash -c) действует"
+  note "только там. В интерактивном терминале нужно выполнить nvm use 22 ещё раз"
+  note "или открыть новый терминал — alias default уже указывает на 22."
   if [ "$SKIP_PI" -eq 1 ]; then
     note "продолжаю без установки pi, потому что указан --skip-pi"
   else
