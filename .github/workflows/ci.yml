@@ -47,6 +47,22 @@ jobs:
         shell: bash
         run: bash tests/install/path-linux.sh
 
+      # Автоустановка Node качает ~30 МБ: в обычном прогоне не нужна, но при
+      # ручном запуске (workflow_dispatch) проверяем её на обеих системах.
+      - name: Живая автоустановка Node (Linux, ручной запуск)
+        if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          PI_TEST_NODE_INSTALL: '1'
+        run: bash tests/install/node-linux.sh
+
+      - name: Живая автоустановка Node (Windows, ручной запуск)
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $env:PI_TEST_NODE_INSTALL = '1'
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests/install/node-windows.ps1
+
       - name: Тесты браузера (без Chrome — только загрузка модулей)
         run: node --check tests/browser-cdp/run.mjs
 

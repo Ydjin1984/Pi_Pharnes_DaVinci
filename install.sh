@@ -3,23 +3,27 @@
 # (русское меню и интерфейс, веб-поиск, браузер, Context7, управление компьютером).
 #   curl -fsSL https://raw.githubusercontent.com/Ydjin1984/Pi_Pharnes_DaVinci/main/install.sh | bash
 # После установки команда pi работает СРАЗУ в том же терминале: кроме строки PATH
-# в профиле установщик кладёт симлинк в каталог, который уже есть в PATH
-# (~/.local/bin), — шелл не умеет обновлять PATH открытого окна сам.
-# Флаги: --force, --skip-pi, --no-config, --no-hook, --dry-run
+# в профиле установщик кладёт шим в каталог, который уже есть в PATH
+# (~/.local/bin или /usr/local/bin для root), — шелл не умеет обновлять PATH
+# открытого окна сам.
+# Если Node.js нет или он старее 22.19, установщик сам скачивает Node 22 LTS с
+# nodejs.org в ~/.local/node (без root): одна команда доводит до рабочего pi.
+# Флаги: --force, --skip-pi, --no-config, --no-hook, --no-node, --dry-run
 set -euo pipefail
 
 REPO="Ydjin1984/Pi_Pharnes_DaVinci"
 BRANCH="main"
 
-FORCE=0; SKIP_PI=0; NO_CONFIG=0; NO_HOOK=0; DRYRUN=0
+FORCE=0; SKIP_PI=0; NO_CONFIG=0; NO_HOOK=0; DRYRUN=0; NO_NODE=0
 for arg in "$@"; do
   case "$arg" in
     --force|-f) FORCE=1 ;;
     --skip-pi)  SKIP_PI=1 ;;
     --no-config) NO_CONFIG=1 ;;
     --no-hook)   NO_HOOK=1 ;;
+    --no-node)   NO_NODE=1 ;;
     --dry-run)   DRYRUN=1 ;;
-    -h|--help)   sed -n '2,4p' "$0"; exit 0 ;;
+    -h|--help)   sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "Неизвестный аргумент: $arg" >&2; exit 2 ;;
   esac
 done
@@ -113,39 +117,197 @@ echo ""
 echo "  Pi Pharnes DaVinci"
 echo "  pi + веб-поиск + Context7 + русское меню"
 
+# --- Node.js: ставим или обновляем автоматически ----------------------------
+# Одна команда должна доводить до рабочего pi на чистой машине. Если Node нет
+# или он старее 22.19, скачиваем официальный Node 22 LTS с nodejs.org в
+# ~/.local/node: это не требует root, не трогает системные пакеты и не зависит
+# от apt/apk — их кандидат часто старее 22.19 либо отсутствует (Alpine, macOS
+# без brew). Официальный установщик pi в неинтерактивном режиме Node не ставит
+# вовсе («No terminal detected»), поэтому это делаем мы.
+# >>> pi-node-functions >>> (маркеры нужны tests/install/node-linux.sh)
+NODE_MIN_MAJOR=22
+NODE_MIN_MINOR=19
+NODE_DIST_BASE="https://nodejs.org/dist/latest-v22.x"
+NODE_HOME="${PI_NODE_HOME:-$HOME/.local/node}"
+
+node_version_ok() {
+  local v="$1" major minor
+  v="${v#v}"
+  major="${v%%.*}"
+  minor="${v#*.}"; minor="${minor%%.*}"
+  case "$major" in ''|*[!0-9]*) return 1 ;; esac
+  case "$minor" in ''|*[!0-9]*) minor=0 ;; esac
+  [ "$major" -gt "$NODE_MIN_MAJOR" ] && return 0
+  [ "$major" -eq "$NODE_MIN_MAJOR" ] && [ "$minor" -ge "$NODE_MIN_MINOR" ] && return 0
+  return 1
+}
+
+node_binary_platform() {
+  case "$(uname -s)" in
+    Linux) printf 'linux' ;;
+    Darwin) printf 'darwin' ;;
+    *) return 1 ;;
+  esac
+}
+
+node_binary_arch() {
+  case "$(uname -m)" in
+    x86_64|amd64) printf 'x64' ;;
+    aarch64|arm64) printf 'arm64' ;;
+    *) return 1 ;;
+  esac
+}
+
+# Проверка контрольной суммы скачанного архива: sha256sum есть на Linux,
+# shasum — на macOS. Если нет ни того, ни другого, проверку пропускаем.
+verify_node_download() {
+  local dir="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    ( cd "$dir" && sha256sum -c SHASUMS256.selected >/dev/null 2>&1 )
+  elif command -v shasum >/dev/null 2>&1; then
+    ( cd "$dir" && shasum -a 256 -c SHASUMS256.selected >/dev/null 2>&1 )
+  else
+    return 0
+  fi
+}
+
+install_node_lts() {
+  local platform arch tmp file target
+  platform="$(node_binary_platform)" || { warn "автоустановка Node: неизвестная ОС $(uname -s)"; return 1; }
+  arch="$(node_binary_arch)" || { warn "автоустановка Node: неизвестная архитектура $(uname -m)"; return 1; }
+
+  if [ "$DRYRUN" -eq 1 ]; then
+    dry "скачать Node 22 LTS ($platform-$arch) с $NODE_DIST_BASE и распаковать в $NODE_HOME"
+    return 0
+  fi
+
+  tmp="$(mktemp -d)"
+  note "определяю актуальную версию Node 22 LTS..."
+  if ! curl -fsSL "$NODE_DIST_BASE/SHASUMS256.txt" -o "$tmp/SHASUMS256.txt"; then
+    warn "не удалось получить список версий Node с nodejs.org"
+    rm -rf "$tmp"; return 1
+  fi
+
+  # .tar.gz, а не .tar.xz: tar есть везде, xz — нет.
+  file="$(awk -v suffix="-$platform-$arch.tar.gz" '
+    index($2, "node-v") == 1 && length($2) >= length(suffix) &&
+    substr($2, length($2) - length(suffix) + 1) == suffix { print $2; exit }
+  ' "$tmp/SHASUMS256.txt")"
+  if [ -z "$file" ]; then
+    warn "для $platform-$arch нет сборки Node 22"
+    rm -rf "$tmp"; return 1
+  fi
+
+  note "скачиваю $file (около 30 МБ)..."
+  if ! curl -fsSL "$NODE_DIST_BASE/$file" -o "$tmp/$file"; then
+    warn "не удалось скачать Node"
+    rm -rf "$tmp"; return 1
+  fi
+
+  awk -v f="$file" '$2 == f { print }' "$tmp/SHASUMS256.txt" > "$tmp/SHASUMS256.selected"
+  if ! verify_node_download "$tmp"; then
+    warn "контрольная сумма Node не совпала — установка остановлена"
+    rm -rf "$tmp"; return 1
+  fi
+
+  note "распаковываю в $NODE_HOME"
+  if ! tar -xzf "$tmp/$file" -C "$tmp"; then
+    warn "не удалось распаковать архив Node"
+    rm -rf "$tmp"; return 1
+  fi
+  target="$tmp/${file%.tar.gz}"
+  rm -rf "$NODE_HOME"
+  mkdir -p "$(dirname "$NODE_HOME")"
+  mv "$target" "$NODE_HOME"
+  rm -rf "$tmp"
+
+  export PATH="$NODE_HOME/bin:$PATH"
+  hash -r 2>/dev/null || true
+  return 0
+}
+
+# PATH к нашему Node для будущих терминалов. Отдельный маркер: официальный pi
+# может уже прописать свой ~/.pi/agent/bin, и это не значит, что Node найден.
+node_profile_path() {
+  local line='export PATH="$HOME/.local/node/bin:$PATH"' f
+  [ -d "$NODE_HOME/bin" ] || return 0
+  for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+    [ -f "$f" ] && grep -qF '.local/node/bin' "$f" 2>/dev/null && return 0
+  done
+  for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+    [ -f "$f" ] || continue
+    printf '\n# >>> node (Pi Pharnes DaVinci) >>>\n%s\n# <<< node (Pi Pharnes DaVinci) <<<\n' "$line" >> "$f"
+    note "PATH к Node добавлен в $f"
+    return 0
+  done
+  printf '\n# >>> node (Pi Pharnes DaVinci) >>>\n%s\n# <<< node (Pi Pharnes DaVinci) <<<\n' "$line" >> "$HOME/.profile"
+  note "создан $HOME/.profile со строкой PATH к Node"
+}
+
+ensure_node() {
+  local have=""
+  if command -v node >/dev/null 2>&1; then
+    have="$(node -v 2>/dev/null | tr -d 'v')"
+    if node_version_ok "$have"; then return 0; fi
+  fi
+  # Прошлая установка уже положила Node — просто поднимаем его в PATH.
+  if [ -x "$NODE_HOME/bin/node" ]; then
+    have="$("$NODE_HOME/bin/node" -v 2>/dev/null | tr -d 'v')"
+    if node_version_ok "$have"; then
+      export PATH="$NODE_HOME/bin:$PATH"
+      hash -r 2>/dev/null || true
+      return 0
+    fi
+  fi
+  install_node_lts || return 1
+  command -v node >/dev/null 2>&1 || return 1
+  node_version_ok "$(node -v 2>/dev/null | tr -d 'v')"
+}
+# <<< pi-node-functions <<<
+
 # --- 1. Node.js -----------------------------------------------------------
 step 1 "Проверка Node.js"
-if ! command -v node >/dev/null 2>&1; then
-  warn "Node.js не найден — pi без него не работает."
-  note "Поставьте Node.js 22 (LTS). Через nvm:"
-  note '  curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash'
-  note '  exec $SHELL -l && nvm install 22'
-  note "Или из NodeSource (Debian/Ubuntu):"
-  note '  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs'
-  exit 1
+NODE_READY=0
+if command -v node >/dev/null 2>&1 && node_version_ok "$(node -v 2>/dev/null | tr -d 'v')"; then
+  NODE_READY=1
+  if [ "$DRYRUN" -eq 1 ]; then ok "Node.js $(node -v)"; fi
 fi
-NODE_VERSION="$(node --version)"
-NODE_MAJOR="${NODE_VERSION#v}"; NODE_MAJOR="${NODE_MAJOR%%.*}"
-NODE_MINOR="${NODE_VERSION#v}"; NODE_MINOR="${NODE_MINOR#*.}"; NODE_MINOR="${NODE_MINOR%%.*}"
-if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 19 ]; }; then
-  warn "Node.js $NODE_VERSION старее 22.19 — на нём pi 1.9 не работает."
-  note "Останавливаюсь: иначе получится старый pi, который наша сборка не переводит."
-  note "Обновите Node:"
-  note '  nvm install 22 && nvm use 22 && nvm alias default 22'
-  note "или системно:"
-  note '  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs'
-  note "Затем переключите СВОЙ терминал на Node 22 и запустите установщик снова:"
-  note '  nvm use 22 && node -v'
-  note "Важно: nvm use внутри отдельного скрипта (bash -s, bash -c) действует"
-  note "только там. В интерактивном терминале нужно выполнить nvm use 22 ещё раз"
-  note "или открыть новый терминал — alias default уже указывает на 22."
-  if [ "$SKIP_PI" -eq 1 ]; then
-    note "продолжаю без установки pi, потому что указан --skip-pi"
+
+if [ "$NODE_READY" -eq 0 ] && [ "$DRYRUN" -eq 0 ]; then
+  if command -v node >/dev/null 2>&1; then
+    warn "Node.js $(node -v) старее 22.19 — обновляю на Node 22 LTS"
   else
-    exit 1
+    warn "Node.js не найден — ставлю Node 22 LTS автоматически"
   fi
-else
-  ok "Node.js $NODE_VERSION"
+  note "это официальная сборка с nodejs.org в $NODE_HOME, root не нужен"
+  if [ "$NO_NODE" -eq 1 ]; then
+    warn "автоустановка отключена флагом --no-node"
+    note "поставьте Node.js 22.19+ сами: https://nodejs.org/en/download"
+    note "или: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash && nvm install 22"
+    if [ "$SKIP_PI" -eq 1 ]; then
+      note "продолжаю без pi, потому что указан --skip-pi"
+    else
+      exit 1
+    fi
+  elif ensure_node; then
+    ok "Node.js $(node -v) установлен в $NODE_HOME"
+    node_profile_path
+  else
+    warn "автоматически поставить Node не удалось"
+    note "поставьте Node.js 22.19+ вручную: https://nodejs.org/en/download"
+    note "или: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash && nvm install 22"
+    if [ "$SKIP_PI" -eq 1 ]; then
+      note "продолжаю без pi, потому что указан --skip-pi"
+    else
+      exit 1
+    fi
+  fi
+elif [ "$NODE_READY" -eq 0 ] && [ "$DRYRUN" -eq 1 ]; then
+  if command -v node >/dev/null 2>&1; then
+    dry "обновить Node.js $(node -v) до 22 LTS (скачать с nodejs.org в $NODE_HOME)"
+  else
+    dry "скачать Node 22 LTS с nodejs.org в $NODE_HOME (root не нужен)"
+  fi
 fi
 
 # --- 2. pi ----------------------------------------------------------------
@@ -205,24 +367,49 @@ fi
 # >>> pi-path-functions >>> (маркеры нужны tests/install/path-linux.sh)
 PI_SHIM=""
 
-ensure_pi_symlink() {
-  local launcher="$PI_BIN_DIR/pi" dir link target
+PI_SHIM_MARK='Pi Pharnes DaVinci shim'
+
+# Шим — не симлинк, а маленький скрипт: он же подставляет Node, который
+# установщик положил в ~/.local/node (root и старые системы его в PATH не имеют).
+write_pi_shim() {
+  local shim="$1" launcher="$2" body
+  body="$(printf '%s\n' \
+    '#!/bin/sh' \
+    '# Pi Pharnes DaVinci shim: pi works in this shell right after install.' \
+    '# Node ставится установщиком в ~/.local/node; новые терминалы берут его из' \
+    '# профиля, а эта строка — текущее окно. Настоящий ~/.pi/agent/bin/pi не' \
+    '# перезаписывается, поэтому pi update этот шим не ломает.' \
+    'if [ -d "$HOME/.local/node/bin" ]; then' \
+    '  case ":$PATH:" in' \
+    '    *":$HOME/.local/node/bin:"*) ;;' \
+    '    *) PATH="$HOME/.local/node/bin:$PATH"; export PATH ;;' \
+    '  esac' \
+    'fi' \
+    "exec \"$launcher\" \"\$@\"")"
+  if [ -f "$shim" ] && [ "$(cat "$shim" 2>/dev/null)" = "$body" ]; then
+    return 0
+  fi
+  printf '%s\n' "$body" > "$shim" || return 1
+  chmod +x "$shim" 2>/dev/null || true
+  return 0
+}
+
+ensure_pi_shim() {
+  local launcher="$PI_BIN_DIR/pi" dir shim
   [ -x "$launcher" ] || return 0
-  for dir in "$HOME/.local/bin" "$HOME/bin"; do
+  # /usr/local/bin — для root: в его PATH обычно нет ~/.local/bin, а писать
+  # туда он имеет право.
+  for dir in "$HOME/.local/bin" "$HOME/bin" "/usr/local/bin"; do
     case ":$PATH:" in *":$dir:"*) ;; *) continue ;; esac
     [ -d "$dir" ] && [ -w "$dir" ] || continue
-    link="$dir/pi"
-    if [ -L "$link" ]; then
-      target="$(readlink "$link" 2>/dev/null || true)"
-      if [ "$target" = "$launcher" ]; then printf '%s' "$link"; return 0; fi
-      note "в $dir своя команда pi — симлинк не трогаю" >&2
+    shim="$dir/pi"
+    if [ -e "$shim" ] && ! grep -qF "$PI_SHIM_MARK" "$shim" 2>/dev/null; then
+      note "в $dir своя команда pi — шим не трогаю" >&2
       continue
     fi
-    if [ -e "$link" ]; then
-      note "в $dir своя команда pi — симлинк не трогаю" >&2
-      continue
-    fi
-    if ln -s "$launcher" "$link" 2>/dev/null; then printf '%s' "$link"; return 0; fi
+    write_pi_shim "$shim" "$launcher" || continue
+    printf '%s' "$shim"
+    return 0
   done
   return 0
 }
@@ -248,7 +435,7 @@ ensure_profile_path() {
 
 if [ "$DRYRUN" -eq 0 ] && [ -d "$PI_BIN_DIR" ]; then
   ensure_profile_path
-  PI_SHIM="$(ensure_pi_symlink)"
+  PI_SHIM="$(ensure_pi_shim)"
   if [ -n "$PI_SHIM" ]; then
     ok "команда pi доступна в этом окне: $PI_SHIM"
   fi
@@ -274,16 +461,6 @@ fi
 # хотя в PATH уже Node 22. Откладываем старый каталог, чтобы работал Node из PATH.
 standalone_node_root() {
   printf '%s' "${XDG_DATA_HOME:-$HOME/.local/share}/pi-node"
-}
-
-node_version_ok() {
-  local v="$1" major minor
-  major="${v%%.*}"
-  minor="${v#*.}"; minor="${minor%%.*}"
-  [ -n "$major" ] || return 1
-  [ "$major" -gt 22 ] && return 0
-  [ "$major" -eq 22 ] && [ "$minor" -ge 19 ] && return 0
-  return 1
 }
 
 repair_stale_standalone_node() {

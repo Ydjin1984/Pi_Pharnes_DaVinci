@@ -252,6 +252,110 @@ function Assert-PiBinInUserPath {
     Write-Note ('добавлено в PATH пользователя: ' + $bin)
 }
 
+# --- Node.js: ставим или обновляем автоматически ---------------------------
+# Одна команда должна доводить до рабочего pi на чистой машине. Если Node нет
+# или он старее 22.19, скачиваем официальный Node 22 LTS с nodejs.org в
+# %LOCALAPPDATA%\pi\node: без администратора, без winget и без зависимости от
+# того, что уже установлено. Официальный установщик pi в неинтерактивном режиме
+# Node не ставит вовсе, поэтому это делаем мы.
+# >>> pi-node-functions >>>
+# Маркер нужен tests/install/node-windows.ps1: тест вырезает этот блок и
+# проверяет автоустановку Node на настоящем коде установщика.
+$script:NodeMinMajor = 22
+$script:NodeMinMinor = 19
+$script:NodeDistBase = 'https://nodejs.org/dist/latest-v22.x'
+
+function Get-NodeInstallDir {
+    if ($env:PI_NODE_HOME) { return [System.IO.Path]::GetFullPath($env:PI_NODE_HOME) }
+    return (Join-Path $env:LOCALAPPDATA 'pi\node')
+}
+
+function Test-NodeVersionOk {
+    param([string]$Version)
+    if (-not $Version) { return $false }
+    $clean = $Version.TrimStart('v')
+    $parts = $clean.Split('.')
+    $major = 0; $minor = 0
+    [void][int]::TryParse($parts[0], [ref]$major)
+    if ($parts.Count -gt 1) { [void][int]::TryParse($parts[1], [ref]$minor) }
+    if ($major -gt $script:NodeMinMajor) { return $true }
+    if ($major -eq $script:NodeMinMajor -and $minor -ge $script:NodeMinMinor) { return $true }
+    return $false
+}
+
+function Install-NodeRuntime {
+    $arch = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
+    $target = Get-NodeInstallDir
+    $tmp = Join-Path $env:TEMP ('pi-node-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+    try {
+        Write-Note 'определяю актуальную версию Node 22 LTS...'
+        $sumsPath = Join-Path $tmp 'SHASUMS256.txt'
+        Invoke-WebRequest -Uri ($script:NodeDistBase + '/SHASUMS256.txt') -OutFile $sumsPath -UseBasicParsing -TimeoutSec 60
+
+        $file = ''
+        $expected = ''
+        $pattern = '^([0-9a-fA-F]{64})\s+(node-v[\d.]+-win-' + $arch + '\.zip)$'
+        foreach ($line in [System.IO.File]::ReadAllLines($sumsPath)) {
+            $m = [regex]::Match($line, $pattern)
+            if ($m.Success) {
+                $expected = $m.Groups[1].Value.ToLower()
+                $file = $m.Groups[2].Value
+                break
+            }
+        }
+        if (-not $file) { Write-Warn2 ('для win-' + $arch + ' нет сборки Node 22'); return $false }
+
+        Write-Note ('скачиваю ' + $file + ' (около 30 МБ)...')
+        $zip = Join-Path $tmp $file
+        Invoke-WebRequest -Uri ($script:NodeDistBase + '/' + $file) -OutFile $zip -UseBasicParsing -TimeoutSec 300
+
+        $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+        if ($actual -ne $expected) {
+            Write-Warn2 'контрольная сумма Node не совпала — установка остановлена'
+            return $false
+        }
+
+        Write-Note ('распаковываю в ' + $target)
+        Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+        $extracted = Join-Path $tmp ([System.IO.Path]::GetFileNameWithoutExtension($file))
+        if (-not (Test-Path -LiteralPath (Join-Path $extracted 'node.exe'))) {
+            Write-Warn2 'в архиве Node нет node.exe'
+            return $false
+        }
+        if (Test-Path -LiteralPath $target) {
+            try { Remove-Item -LiteralPath $target -Recurse -Force }
+            catch {
+                Write-Warn2 ('не удалось заменить ' + $target + ': ' + $_.Exception.Message)
+                Write-Note 'закройте запущенные pi и повторите установку'
+                return $false
+            }
+        }
+        New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+        Move-Item -LiteralPath $extracted -Destination $target
+        return $true
+    }
+    catch {
+        Write-Warn2 ('автоустановка Node: ' + $_.Exception.Message)
+        return $false
+    }
+    finally {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Add-NodeDirToPath {
+    $dir = Get-NodeInstallDir
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'node.exe'))) { return }
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    if (-not $userPath) { $userPath = '' }
+    if (($userPath -split ';') -notcontains $dir) {
+        [Environment]::SetEnvironmentVariable('Path', $dir + ';' + $userPath, 'User')
+    }
+    if (($env:Path -split ';') -notcontains $dir) { $env:Path = $dir + ';' + $env:Path }
+}
+# <<< pi-node-functions <<<
+
 # --- Команда pi должна работать СРАЗУ после установки -----------------------
 # Windows не передаёт изменённый PATH обратно в уже открытое окно: установщик
 # меняет только своё окружение и реестр для будущих окон. Поэтому одной записи
@@ -312,6 +416,9 @@ function Install-PiShim {
         '@ECHO off',
         ('REM ' + $script:PiShimMarker + ': pi works in this terminal right after install.'),
         'SETLOCAL',
+        'REM Node installed by the setup (LOCALAPPDATA\pi\node) may not be in PATH yet',
+        'REM in this window: the shim adds it before calling pi.',
+        'IF EXIST "%LOCALAPPDATA%\pi\node\node.exe" SET "PATH=%LOCALAPPDATA%\pi\node;%PATH%"',
         ('IF NOT EXIST "' + $launcher + '" GOTO missing'),
         ('CALL "' + $launcher + '" %*'),
         'EXIT /B %ERRORLEVEL%',
@@ -412,33 +519,49 @@ Write-Host '  pi + веб-поиск + Context7 + управление комп�
 
 # --- 1. Node.js -----------------------------------------------------------
 Write-Step 1 'Проверка Node.js'
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    Write-Warn2 'Node.js не найден — pi без него не работает.'
-    Write-Note 'Поставьте Node.js 22 (LTS): winget install OpenJS.NodeJS.LTS'
-    Write-Note 'или скачайте с https://nodejs.org и запустите установщик снова.'
-    exit 1
-}
-$nodeVersion = (& node --version).Trim()
-$nodeParts = $nodeVersion.TrimStart('v').Split('.')
-$nodeMajor = 0
-$nodeMinor = 0
-[void][int]::TryParse($nodeParts[0], [ref]$nodeMajor)
-if ($nodeParts.Count -gt 1) { [void][int]::TryParse($nodeParts[1], [ref]$nodeMinor) }
-if ($nodeMajor -lt 22 -or ($nodeMajor -eq 22 -and $nodeMinor -lt 19)) {
-    Write-Warn2 "Node.js $nodeVersion старее 22.19 — на нём pi 1.9 не работает."
-    Write-Note 'Останавливаюсь: иначе получится старый pi, который наша сборка не переводит.'
-    if ($SkipPi) {
-        Write-Note 'продолжаю без установки pi, потому что указан -SkipPi'
+$nodeVersion = ''
+$nodeReady = $false
+if (Get-Command node -ErrorAction SilentlyContinue) {
+    $nodeVersion = (& node --version 2>$null | Out-String).Trim()
+    if (Test-NodeVersionOk $nodeVersion) {
+        $nodeReady = $true
+        Write-Ok "Node.js $nodeVersion"
     } else {
-        Write-Note 'Обновите Node и запустите установщик снова:'
-        Write-Note '  winget install OpenJS.NodeJS.LTS'
-        Write-Note 'или скачайте 22 LTS с https://nodejs.org'
-        Write-Host ''
-        exit 1
+        Write-Warn2 "Node.js $nodeVersion старее 22.19 — обновляю до Node 22 LTS"
     }
 } else {
-    Write-Ok "Node.js $nodeVersion"
+    Write-Warn2 'Node.js не найден — ставлю Node 22 LTS автоматически'
 }
+
+if (-not $nodeReady) {
+    Write-Note ('это официальная сборка с nodejs.org в ' + (Get-NodeInstallDir) + ', права администратора не нужны')
+    if ($DryRun) {
+        Write-Dry ('скачать Node 22 LTS с nodejs.org и распаковать в ' + (Get-NodeInstallDir))
+    }
+    elseif (Install-NodeRuntime) {
+        Add-NodeDirToPath
+        $nodeExe = Join-Path (Get-NodeInstallDir) 'node.exe'
+        $nodeVersion = (& $nodeExe --version 2>$null | Out-String).Trim()
+        if (Test-NodeVersionOk $nodeVersion) {
+            Write-Ok ('Node.js ' + $nodeVersion + ' установлен в ' + (Get-NodeInstallDir))
+        } else {
+            Write-Warn2 'Node.js установлен, но не запускается — проверьте ' + $nodeExe
+        }
+    }
+    else {
+        Write-Warn2 'автоматически поставить Node не удалось'
+        Write-Note 'поставьте Node.js 22.19+ сами: https://nodejs.org/en/download'
+        Write-Note 'или: winget install OpenJS.NodeJS.LTS'
+        if ($SkipPi) {
+            Write-Note 'продолжаю без установки pi, потому что указан -SkipPi'
+        } else {
+            Write-Host ''
+            exit 1
+        }
+    }
+}
+# npm/node из нашего каталога должны находиться и дальше (шаги 2 и 10).
+Add-NodeDirToPath
 
 # --- 2. Официальный pi (слой 0) --------------------------------------------
 Write-Step 2 'Официальный pi'

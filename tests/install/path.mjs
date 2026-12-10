@@ -85,20 +85,28 @@ check("install.ps1: есть подсказка для текущего окна
 
 // --- POSIX -----------------------------------------------------------------
 
-check("install.sh: есть ensure_pi_symlink и ensure_profile_path", () => {
-  indexOfOrFail(sh, "ensure_pi_symlink()", "функция ensure_pi_symlink");
+check("install.sh: есть ensure_pi_shim и ensure_profile_path", () => {
+  indexOfOrFail(sh, "ensure_pi_shim()", "функция ensure_pi_shim");
   indexOfOrFail(sh, "ensure_profile_path()", "функция ensure_profile_path");
 });
 
-check("install.sh: симлинк создаётся в каталоге, который уже в PATH", () => {
-  const start = indexOfOrFail(sh, "ensure_pi_symlink()");
+check("install.sh: шим создаётся в каталоге, который уже в PATH", () => {
+  const start = indexOfOrFail(sh, "ensure_pi_shim()");
   const body = sh.slice(start, sh.indexOf("ensure_profile_path()", start));
   if (!body.includes('case ":$PATH:"')) throw new Error("не проверяется PATH");
-  if (!body.includes("ln -s")) throw new Error("не создаётся симлинк");
+  if (!body.includes("write_pi_shim")) throw new Error("не вызывается write_pi_shim");
+  if (!body.includes("/usr/local/bin")) throw new Error("нет запасного каталога /usr/local/bin (root)");
 });
 
-check("install.sh: симлинк и профиль вызываются до проверки на шаге 9", () => {
-  const call = indexOfOrFail(sh, 'PI_SHIM="$(ensure_pi_symlink)"', "вызов ensure_pi_symlink");
+check("install.sh: шим сам подставляет Node из ~/.local/node", () => {
+  const start = indexOfOrFail(sh, "write_pi_shim()");
+  const body = sh.slice(start, sh.indexOf("ensure_pi_shim()", start));
+  if (!body.includes(".local/node/bin")) throw new Error("шим не добавляет ~/.local/node/bin в PATH");
+  if (!body.includes("exec ")) throw new Error("шим не запускает настоящий pi через exec");
+});
+
+check("install.sh: шим и профиль вызываются до проверки на шаге 9", () => {
+  const call = indexOfOrFail(sh, 'PI_SHIM="$(ensure_pi_shim)"', "вызов ensure_pi_shim");
   const step9 = indexOfOrFail(sh, 'step 9 "Проверка"', "шаг 9");
   if (call > step9) throw new Error("шим ставится после проверки — в отчёте он не увиден");
 });
@@ -120,6 +128,39 @@ check("install.sh: маркеры pi-path-functions на месте (их чит
 check("tests/install/path-linux.sh: живой тест на месте", () => {
   if (!fs.existsSync(path.join(ROOT, "tests", "install", "path-linux.sh"))) {
     throw new Error("нет tests/install/path-linux.sh");
+  }
+});
+
+check("install.sh: Node ставится автоматически с nodejs.org", () => {
+  indexOfOrFail(sh, "install_node_lts()", "функция install_node_lts");
+  indexOfOrFail(sh, "nodejs.org/dist/latest-v22.x", "источник Node — nodejs.org");
+  indexOfOrFail(sh, "verify_node_download", "проверка контрольной суммы Node");
+  indexOfOrFail(sh, "ensure_node", "вызов ensure_node");
+  indexOfOrFail(sh, "node_profile_path", "запись PATH к Node в профиль");
+  indexOfOrFail(sh, "--no-node", "флаг отказа от автоустановки Node");
+});
+
+check("install.sh: блок pi-node-functions помечен для живого теста", () => {
+  indexOfOrFail(sh, "# >>> pi-node-functions >>>", "начало маркера Node");
+  indexOfOrFail(sh, "# <<< pi-node-functions <<<", "конец маркера Node");
+  if (!fs.existsSync(path.join(ROOT, "tests", "install", "node-linux.sh"))) {
+    throw new Error("нет tests/install/node-linux.sh");
+  }
+});
+
+check("install.ps1: Node ставится автоматически с nodejs.org", () => {
+  indexOfOrFail(ps1, "function Install-NodeRuntime", "функция Install-NodeRuntime");
+  indexOfOrFail(ps1, "nodejs.org/dist/latest-v22.x", "источник Node — nodejs.org");
+  indexOfOrFail(ps1, "Get-FileHash", "проверка контрольной суммы Node");
+  indexOfOrFail(ps1, "function Add-NodeDirToPath", "добавление Node в PATH");
+  const call = indexOfOrFail(ps1, "Install-NodeRuntime", "вызов");
+  const step2 = indexOfOrFail(ps1, "Write-Step 2 'Официальный pi'", "шаг 2");
+  if (call > step2) throw new Error("автоустановка Node идёт после установки pi");
+});
+
+check("install.ps1: шим подставляет Node из %LOCALAPPDATA%\\pi\\node", () => {
+  if (!ps1.includes("%LOCALAPPDATA%\\pi\\node\\node.exe")) {
+    throw new Error("шим не подставляет Node в PATH");
   }
 });
 
